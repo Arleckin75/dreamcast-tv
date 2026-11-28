@@ -117,6 +117,7 @@ private fun AboutDocument(text: String) {
     val scope = rememberCoroutineScope()
     val requester = remember { FocusRequester() }
     val step = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.roundToPx() }
+    var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { requester.requestFocus() }
     Text(
         text,
@@ -125,9 +126,10 @@ private fun AboutDocument(text: String) {
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(max = 320.dp)
+                // Brighter and thicker while focused, as on the read-only panels.
                 .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                    if (focused) 2.dp else 1.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.65f else 0.3f),
                     RoundedCornerShape(12.dp),
                 )
                 .verticalScroll(scroll)
@@ -150,6 +152,7 @@ private fun AboutDocument(text: String) {
                         true
                     }
                 }
+                .onFocusChanged { focused = it.isFocused }
                 .focusable()
                 .padding(14.dp),
     )

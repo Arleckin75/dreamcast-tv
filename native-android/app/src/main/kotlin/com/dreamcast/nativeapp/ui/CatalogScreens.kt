@@ -144,7 +144,7 @@ internal fun Catalog(model: AppViewModel) {
                                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 ) {
-                                    Checkbox(checked = genre.id in draft, onCheckedChange = null)
+                                    GuiCheckbox(genre.id in draft)
                                     androidx.tv.material3.Text(
                                         genreCounts[genre.id]?.let { "${genre.name} ($it)" }
                                             ?: genre.name,
@@ -255,6 +255,8 @@ internal fun Search(model: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item { Text("История поиска", style = MaterialTheme.typography.titleLarge) }
+                if (history.isEmpty())
+                    item { Text("Здесь появятся ваши запросы") }
                 items(history, key = { it }) { item ->
                     val requester = remember { FocusRequester() }
                     LaunchedEffect(focusNext) {

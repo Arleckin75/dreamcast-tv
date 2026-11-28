@@ -105,6 +105,28 @@ internal fun GuiButton(
     )
 }
 
+/**
+ * A check mark inside a [GuiButton]. It takes the button's text colour, so it stays visible on
+ * the light fill of a focused button, where the theme's grey outline would almost vanish.
+ */
+@Composable
+internal fun GuiCheckbox(checked: Boolean) {
+    val mark = androidx.tv.material3.LocalContentColor.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    // The tick is the button's fill: the surface colour on a focused button, else onSurface's.
+    val tick = if (mark == onSurface) MaterialTheme.colorScheme.surface else onSurface
+    Checkbox(
+        checked = checked,
+        onCheckedChange = null,
+        colors =
+            CheckboxDefaults.colors(
+                checkedColor = mark,
+                uncheckedColor = mark,
+                checkmarkColor = tick,
+            ),
+    )
+}
+
 @Composable
 internal fun Action(
     text: String,

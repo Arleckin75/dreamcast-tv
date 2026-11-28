@@ -279,7 +279,7 @@ private fun DreamAppContent(model: AppViewModel) {
                                 onClick = { rememberChoice = !rememberChoice },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Checkbox(checked = rememberChoice, onCheckedChange = null)
+                                GuiCheckbox(rememberChoice)
                                 androidx.tv.material3.Text(
                                     "Запомнить выбор по умолчанию",
                                     fontSize = 14.sp,
