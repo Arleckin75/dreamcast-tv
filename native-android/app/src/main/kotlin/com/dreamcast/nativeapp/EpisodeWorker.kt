@@ -83,8 +83,11 @@ class EpisodeWorker(context: Context, parameters: WorkerParameters) :
                                 )
                                     return@async
                                 val count = fresh.currentEpisodes
-                                val previous = record.optInt("lastKnownEpisodes")
-                                if (count > previous && previous > 0) {
+                                // -1: subscribed without a known count (a release opened from
+                                // history), so the first check only records it. A known 0 is an
+                                // announced release, and its first episode is news.
+                                val previous = record.optInt("lastKnownEpisodes", -1)
+                                if (count > previous && previous >= 0) {
                                     val id = "${release.id}-$count"
                                     val message = "Доступно серий: $count (было $previous)"
                                     if (

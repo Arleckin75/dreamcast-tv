@@ -123,6 +123,34 @@ class ParsersTest {
     }
 
     @Test
+    fun `repeated or missing playlist ids get unique ids`() {
+        fun item(id: String?) =
+            JSONObject().put("file", "https://example.com/v.mp4").apply { if (id != null) put("id", id) }
+        val episodes =
+            PlayerJs.episodes(
+                JSONObject().put("file", JSONArray().put(item("a")).put(item("a")).put(item(null))),
+                7,
+            )
+        assertEquals(listOf("a", "7-2", "7-3"), episodes.map { it.id })
+    }
+
+    @Test
+    fun `schedule drops repeated days and releases`() {
+        fun card(id: Int) =
+            """<div class="poster"><a href="/home/release/$id-x"></a><div class="s-title-russian">R$id</div></div>"""
+        val day = { title: String, ids: List<Int> ->
+            """<div class="timetable"><h4>$title</h4></div><div class="row">${ids.joinToString("") { card(it) }}</div>"""
+        }
+        val days =
+            SiteParser.schedule(
+                "<div id=\"Content\">" + day("Понедельник", listOf(1, 1, 2)) +
+                    day("Понедельник", listOf(3)) + "</div>"
+            )
+        assertEquals(listOf("Понедельник"), days.map { it.title })
+        assertEquals(listOf(1, 2), days.single().releases.map { it.id })
+    }
+
+    @Test
     fun `API release mapping preserves current versus total episodes`() {
         val release =
             Release.fromJson(
@@ -146,8 +174,9 @@ class ParsersTest {
         val options =
             SiteParser.options(
                 """<select id="dateissue"><option value="2020">2020</option><option value="2024">2024</option><option value="2020">2020</option></select>
-            <select id="genres"><option value="romance">Романтика &amp; драма</option><option value="magic">Магия</option></select>"""
+            <select id="genres"><option value="romance">Романтика &amp; драма</option><option value="magic">Магия</option><option value="magic">Магия</option></select>"""
             )
+        assertEquals(2, options.genres.size)
         assertEquals(listOf(2024, 2020), options.years)
         assertEquals("Романтика & драма", options.genres.last().name)
         assertEquals("magic", options.genres.first().id)

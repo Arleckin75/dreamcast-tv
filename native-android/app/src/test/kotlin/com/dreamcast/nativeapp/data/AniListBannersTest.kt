@@ -23,6 +23,16 @@ class AniListBannersTest {
     }
 
     @Test
+    fun `without the release year only an exact title is taken`() {
+        val other = media("Other Show", 2026, "other.jpg")
+        assertNull(AniListBanners.pick(listOf(other), "Ao no Hako", 0))
+        assertEquals(
+            "ao.jpg",
+            AniListBanners.pick(listOf(other, media("Ao no Hako", 2024, "ao.jpg")), "Ao no Hako", 0),
+        )
+    }
+
+    @Test
     fun `exact title in the same year wins over an earlier candidate`() {
         val candidates =
             listOf(media("Other Show", 2026, "other.jpg"), media("Ao no Hako", 2026, "ao.jpg"))

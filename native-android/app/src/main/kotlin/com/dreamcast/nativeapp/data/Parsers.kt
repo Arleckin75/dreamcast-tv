@@ -28,6 +28,8 @@ object SiteParser {
             doc.select("#genres option")
                 .filter { it.attr("value").isNotBlank() && it.text().isNotBlank() }
                 .map { Genre(it.attr("value"), it.text().trim()) }
+                // The genre dialog is keyed by id: a repeated option would crash it.
+                .distinctBy { it.id }
                 .sortedBy { it.name }
         require(years.isNotEmpty() && genres.isNotEmpty()) {
             "На сайте не найдены фильтры каталога"
@@ -119,10 +121,14 @@ object SiteParser {
                 ScheduleDay(
                     title,
                     // A malformed card is skipped instead of failing the whole schedule.
-                    row?.select(".poster")?.mapNotNull { runCatching { scheduleCard(it) }.getOrNull() }
-                        ?: emptyList(),
+                    row?.select(".poster")
+                        ?.mapNotNull { runCatching { scheduleCard(it) }.getOrNull() }
+                        // The lists are keyed by release id: a repeat would crash them.
+                        ?.distinctBy { it.id } ?: emptyList(),
                 )
             }
+            // The day lists are keyed by title, like the releases above.
+            .distinctBy { it.title }
         require(days.any { it.releases.isNotEmpty() }) { "Расписание не найдено" }
         return days
     }
@@ -344,9 +350,12 @@ object PlayerJs {
                 else -> emptyList()
             }
         require(entries.isNotEmpty()) { "В плейлисте не найдены серии" }
+        // The episode list is keyed by id: a missing or repeated id falls back to the position.
+        val seen = HashSet<String>()
         return entries.mapIndexed { index, item ->
             Episode(
-                item.text("id").ifBlank { "$releaseId-${index + 1}" },
+                item.text("id").takeIf { it.isNotBlank() && seen.add(it) }
+                    ?: "$releaseId-${index + 1}".also { seen.add(it) },
                 releaseId,
                 index + 1,
                 item.text("title").ifBlank { item.text("label").ifBlank { "Серия ${index + 1}" } },

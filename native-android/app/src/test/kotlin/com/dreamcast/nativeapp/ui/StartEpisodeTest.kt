@@ -41,4 +41,13 @@ class StartEpisodeTest {
         assertEquals("e1", startEpisode(episodes, mapOf(progress("old", false, 9))))
         assertNull(startEpisode(emptyList(), emptyMap()))
     }
+
+    @Test
+    fun `a subscription knows the count only from a site listing`() {
+        // Opened from watch history: no count, no type.
+        assertEquals(-1, knownEpisodeCount(release))
+        // An announcement in the catalog: a real zero.
+        assertEquals(0, knownEpisodeCount(release.copy(type = "TV")))
+        assertEquals(5, knownEpisodeCount(release.copy(currentEpisodes = 5)))
+    }
 }

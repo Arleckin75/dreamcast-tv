@@ -158,7 +158,9 @@ object AniListBanners {
             exact.firstOrNull { yearGap(it) == 0 }
                 ?: exact.firstOrNull { yearGap(it) == 1 }
                 ?: exact.firstOrNull { yearOf(it) == null }
-                ?: related.firstOrNull { yearGap(it) == 0 }
+                // Without the release's year every candidate looks "same year": only an exact
+                // name may be trusted then.
+                ?: related.firstOrNull { year > 0 && yearGap(it) == 0 }
         return chosen?.text("bannerImage")?.ifBlank { null }
     }
 

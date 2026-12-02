@@ -109,7 +109,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
                         after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
                     ) {
                         if (subscribed) remove("notifications.release.item.${release.id}")
-                        else subscribe(release, release.currentEpisodes)
+                        else subscribe(release, knownEpisodeCount(release))
                     }
                 }
             }
@@ -249,6 +249,14 @@ internal fun Episodes(model: AppViewModel, release: Release) {
         }
     }
 }
+
+/**
+ * The episode count a new subscription starts from, or -1 when it is unknown. A release from the
+ * catalog or the schedule carries its count (0 for an announcement) and its type; one opened from
+ * watch history or a notification has neither, and the release page does not give the count.
+ */
+internal fun knownEpisodeCount(release: Release): Int =
+    if (release.currentEpisodes > 0 || release.type.isNotBlank()) release.currentEpisodes else -1
 
 /**
  * The episode the list starts on: the one watched last if it is not finished, else the one after
