@@ -91,7 +91,6 @@ internal class PlayerControls(
             contentDescription = "Позиция воспроизведения"
             max = 1000
             progressTintList = ColorStateList.valueOf(0xFFFF0033.toInt())
-            thumbTintList = ColorStateList.valueOf(0xFFFF0033.toInt())
             progressBackgroundTintList = ColorStateList.valueOf(0x66FFFFFF)
             secondaryProgressTintList = ColorStateList.valueOf(0x99FFFFFF.toInt())
             val layers =
@@ -117,17 +116,33 @@ internal class PlayerControls(
                     layers.setLayerGravity(index, Gravity.CENTER_VERTICAL)
                 }
             progressDrawable = layers
-            thumb =
+            fun thumb(size: Int, ring: Int) =
                 GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(0xFFFF0033.toInt())
-                    setSize(dp(12), dp(12))
+                    if (ring > 0) setStroke(ring, Color.WHITE)
+                    setSize(size, size)
                 }
+            val restingThumb = thumb(dp(12), 0)
+            // No thumbTintList: a tint would paint the white ring red too.
+            // Seen from the sofa: a thicker track and a larger thumb with a white ring, not just
+            // a change of transparency, show that the focus has moved from the buttons to here.
+            val focusedThumb = thumb(dp(20), dp(3))
+            thumb = restingThumb
             splitTrack = false
-            // Half the thumb width, so the thumb stays whole at 0% and 100%.
-            setPadding(dp(6), 0, dp(6), 0)
+            // Half the largest thumb width, so the thumb stays whole at 0% and 100% and the track
+            // does not shift when the focus arrives.
+            setPadding(dp(10), 0, dp(10), 0)
             setOnFocusChangeListener { _, focused ->
                 alpha = if (focused) 1f else 0.85f
+                for (index in 0 until layers.numberOfLayers)
+                    layers.setLayerHeight(index, dp(if (focused) 5 else 3))
+                // LayerDrawable lays out its layers again only when its bounds change.
+                val bounds = android.graphics.Rect(layers.bounds)
+                layers.setBounds(0, 0, 0, 0)
+                layers.bounds = bounds
+                // setThumb keeps the thumb centred on the track (offset = half its width).
+                thumb = if (focused) focusedThumb else restingThumb
                 if (focused) onInteraction()
             }
             setOnKeyListener { _, key, event ->

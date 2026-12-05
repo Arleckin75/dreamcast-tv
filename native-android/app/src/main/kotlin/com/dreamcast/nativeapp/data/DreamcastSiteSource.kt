@@ -131,6 +131,8 @@ class DreamcastSiteSource(val client: SiteClient = SiteClient()) : DreamcastSour
                             PlayerJs.thumbnailsUrl(episode.text("thumbnails")),
                         )
                     }
+                        // Keyed by id in the episode list, as in PlayerJs.episodes.
+                        .distinctBy { it.id }
                 else PlayerJs.episodes(json, detail.release.id)
             },
         )
@@ -143,9 +145,14 @@ class DreamcastSiteSource(val client: SiteClient = SiteClient()) : DreamcastSour
                     JSONObject(it).getJSONArray("days").objects().map { day ->
                         ScheduleDay(
                             day.getString("title"),
-                            day.getJSONArray("releases").objects().map(Release::fromJson),
+                            day.getJSONArray("releases")
+                                .objects()
+                                .map(Release::fromJson)
+                                .distinctBy { it.id },
                         )
                     }
+                        // Keyed by title and release id on screen, as in SiteParser.schedule.
+                        .distinctBy { it.title }
                 else SiteParser.schedule(it)
             },
         )

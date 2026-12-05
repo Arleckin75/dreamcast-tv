@@ -437,7 +437,9 @@ class PlayerActivity : ComponentActivity() {
                             resumePosition = exo.currentPosition.coerceAtLeast(0)
                             episode?.let { load(it.id, null, refresh = true) }
                         }
-                        is PlaybackRecovery.OtherStream -> play(recovery.stream)
+                        // Keep a pause: a paused episode must not start by itself.
+                        is PlaybackRecovery.OtherStream ->
+                            play(recovery.stream, exo.playWhenReady)
                         is PlaybackRecovery.Fail -> failure(recovery.message)
                     }
                 }

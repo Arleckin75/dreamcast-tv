@@ -144,7 +144,7 @@ internal fun Catalog(model: AppViewModel) {
                                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 ) {
-                                    Checkbox(checked = genre.id in draft, onCheckedChange = null)
+                                    GuiCheckbox(genre.id in draft)
                                     androidx.tv.material3.Text(
                                         genreCounts[genre.id]?.let { "${genre.name} ($it)" }
                                             ?: genre.name,
@@ -255,6 +255,8 @@ internal fun Search(model: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item { Text("История поиска", style = MaterialTheme.typography.titleLarge) }
+                if (history.isEmpty())
+                    item { Text("Здесь появятся ваши запросы") }
                 items(history, key = { it }) { item ->
                     val requester = remember { FocusRequester() }
                     LaunchedEffect(focusNext) {
@@ -293,6 +295,8 @@ private fun ReleaseFeed(
     val feed = remember(key) { model.feed(key) }
     var page by feed::page
     var retry by remember(key) { mutableIntStateOf(0) }
+    // Only the page that failed is asked again past the cache; later pages use it as usual.
+    var retryPage by remember(key) { mutableIntStateOf(0) }
     var all by feed::items
     var total by feed::total
     var stale by feed::stale
@@ -304,7 +308,7 @@ private fun ReleaseFeed(
                     query,
                     filter,
                     page,
-                    refresh = retry > 0,
+                    refresh = retry > 0 && page == retryPage,
                     onStale = { publish(feed to it) },
                 )
         }
@@ -327,7 +331,8 @@ private fun ReleaseFeed(
     val grid = rememberLazyGridState()
     var focused by rememberSaveable(key) { mutableIntStateOf(-1) }
     val hasMore = !exhausted && all.size < total
-    val displayed = if (all.isEmpty()) response?.items.orEmpty() else all
+    // Before the first merge the raw page is shown; the grid is keyed by id, so drop repeats.
+    val displayed = if (all.isEmpty()) response?.items.orEmpty().distinctBy { it.id } else all
     LaunchedEffect(grid, key, hasMore, loading, data.error) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -380,12 +385,22 @@ private fun ReleaseFeed(
                 // Own row and stable key: appending a page moves the footer, not recreates it.
                 item(key = "catalog-footer", span = { GridItemSpan(maxLineSpan) }) {
                     if (loading) CircularProgressIndicator()
-                    else if (data.error != null) Action("Повторить") { retry++ }
+                    else if (data.error != null)
+                        Action("Повторить") {
+                            retryPage = page
+                            retry++
+                        }
                     else if (hasMore) Action("Загрузить ещё") { feed.requestNextPage() }
                 }
             }
         }
-        data.error?.let { if (all.isEmpty()) ErrorState(it) { retry++ } }
+        data.error?.let {
+            if (all.isEmpty())
+                ErrorState(it) {
+                    retryPage = page
+                    retry++
+                }
+        }
     }
 }
 

@@ -111,7 +111,11 @@ internal fun Home(model: AppViewModel) {
                 ) {
                     model.navigate(Route("detail", featured))
                 }
-            else if (data.loading) BannerSkeleton() else data.error?.let { ErrorState(it) { retry++ } }
+            else if (data.loading) BannerSkeleton()
+            else
+                // An empty answer is not an error to the parser, but it would leave a blank
+                // banner slot with nothing to focus: say so and offer to ask the site again.
+                ErrorState(data.error ?: "Сайт не вернул ни одного релиза") { retry++ }
         }
         if (data.value?.stale == true) item { Stale() }
         // Right under the banner: Down from the banner always reaches the catalog first.
