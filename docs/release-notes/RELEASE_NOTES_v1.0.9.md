@@ -25,5 +25,6 @@ ARMv7 и ARM64, минимальная версия Android — 9 (API 28).
 
 ## Внутренние изменения
 
-- Добавлены `androidx.media3:media3-session` и `androidx.tvprovider:tvprovider`,
-  разрешение `WRITE_EPG_DATA` для ряда на домашнем экране.
+- Добавлены `androidx.tvprovider:tvprovider` и разрешение `WRITE_EPG_DATA` для
+  ряда на домашнем экране. MediaSession — системная, без `media3-session`: та
+  роняет приложение на Android 11–12 при медиакнопке без имени отправителя.

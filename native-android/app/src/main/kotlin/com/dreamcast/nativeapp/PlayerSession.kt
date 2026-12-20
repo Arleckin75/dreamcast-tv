@@ -1,16 +1,15 @@
 package com.dreamcast.nativeapp
 
 import android.content.Context
-import androidx.annotation.OptIn
-import androidx.media3.common.ForwardingPlayer
+import android.media.MediaMetadata as SystemMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Handler
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.MediaSession
 import com.dreamcast.nativeapp.data.Episode
 import com.dreamcast.nativeapp.data.Release
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The stream with the names the system shows for it. No artwork: the system would download the
@@ -28,53 +27,90 @@ internal fun mediaItem(url: String, release: Release, episode: Episode?): MediaI
         )
         .build()
 
-/** A [MediaSession] over [player] whose seeks go through [seek], as the remote's do. */
-@OptIn(UnstableApi::class)
-internal class PlayerSession(context: Context, player: Player, seek: (Long) -> Unit) {
-    private val session =
-        MediaSession.Builder(context, SeekRoutingPlayer(player, seek))
-            // Ids must differ between sessions alive at once (two player screens).
-            .setId("player-${nextId.incrementAndGet()}")
-            .setCallback(Callback)
-            .build()
+/**
+ * A system media session over [player] whose seeks go through [seek], as the remote's do.
+ *
+ * The platform class, not media3-session: that one crashes on Android 11 and 12 when a media
+ * button arrives from a sender without a package name (androidx/media issue 3563).
+ * Other apps can pause, resume and seek, but not replace what is playing.
+ */
+internal class PlayerSession(
+    context: Context,
+    private val player: Player,
+    private val seek: (Long) -> Unit,
+) {
+    private val session = MediaSession(context, "player")
+    private val listener =
+        object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) = publish()
+        }
 
-    fun release() = session.release()
+    init {
+        session.setCallback(
+            object : MediaSession.Callback() {
+                override fun onPlay() = player.play()
 
-    /** Other apps may control playback, not replace what is playing. */
-    private object Callback : MediaSession.Callback {
-        override fun onConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult =
-            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailablePlayerCommands(
-                    MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-                        .remove(Player.COMMAND_SET_MEDIA_ITEM)
-                        .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
-                        .build()
-                )
+                override fun onPause() = player.pause()
+
+                override fun onSeekTo(pos: Long) = seek(pos.coerceAtLeast(0))
+
+                override fun onRewind() =
+                    seek((player.currentPosition - player.seekBackIncrement).coerceAtLeast(0))
+
+                override fun onFastForward() {
+                    val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+                    seek((player.currentPosition + player.seekForwardIncrement).coerceAtMost(end))
+                }
+            },
+            Handler(player.applicationLooper),
+        )
+        player.addListener(listener)
+        publish()
+        session.isActive = true
+    }
+
+    fun release() {
+        player.removeListener(listener)
+        session.release()
+    }
+
+    private fun publish() {
+        val names = player.mediaMetadata
+        session.setMetadata(
+            SystemMetadata.Builder()
+                .putText(SystemMetadata.METADATA_KEY_TITLE, names.title)
+                .putText(SystemMetadata.METADATA_KEY_ARTIST, names.artist)
+                .putText(SystemMetadata.METADATA_KEY_DISPLAY_SUBTITLE, names.subtitle)
+                .putLong(SystemMetadata.METADATA_KEY_DURATION, player.duration.coerceAtLeast(0))
                 .build()
+        )
+        val state =
+            sessionState(
+                playing = player.isPlaying,
+                loading = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
+            )
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(ACTIONS)
+                .setState(state, player.currentPosition, player.playbackParameters.speed)
+                .build()
+        )
     }
 
     private companion object {
-        val nextId = AtomicInteger()
+        const val ACTIONS =
+            PlaybackState.ACTION_PLAY or
+                PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_REWIND or
+                PlaybackState.ACTION_FAST_FORWARD
     }
 }
 
-/** dav1d needs its own keyframe targets (see PlayerActivity.seekToward). */
-@OptIn(UnstableApi::class)
-internal class SeekRoutingPlayer(player: Player, private val seek: (Long) -> Unit) :
-    ForwardingPlayer(player) {
-    override fun seekTo(positionMs: Long) = seek(positionMs.coerceAtLeast(0))
-
-    override fun seekTo(mediaItemIndex: Int, positionMs: Long) =
-        if (positionMs == androidx.media3.common.C.TIME_UNSET) super.seekTo(mediaItemIndex, positionMs)
-        else seek(positionMs.coerceAtLeast(0))
-
-    override fun seekBack() = seek((currentPosition - seekBackIncrement).coerceAtLeast(0))
-
-    override fun seekForward() {
-        val end = duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-        seek((currentPosition + seekForwardIncrement).coerceAtMost(end))
+internal fun sessionState(playing: Boolean, loading: Boolean): Int =
+    when {
+        playing -> PlaybackState.STATE_PLAYING
+        loading -> PlaybackState.STATE_BUFFERING
+        else -> PlaybackState.STATE_PAUSED
     }
-}
