@@ -240,7 +240,7 @@ internal fun Episodes(model: AppViewModel, release: Release) {
                     EpisodeAction("С начала", Modifier.width(100.dp)) {
                         model.mutateLocal(
                             UiSection.PROGRESS,
-                            after = { model.prepare(release, episode.id) },
+                            after = { model.prepare(release, episode.id, fromStart = true) },
                         ) {
                             saveProgress(release, episode, 0, watched.durationMs)
                         }

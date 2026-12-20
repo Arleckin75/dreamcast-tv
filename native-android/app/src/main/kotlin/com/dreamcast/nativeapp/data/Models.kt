@@ -157,4 +157,6 @@ data class WatchProgress(
     val updatedAt: Long,
     /** Stands for the episode after the last finished one: offered, but not started yet. */
     val upNext: Boolean = false,
+    /** The episode after this one, if it was known when the position was saved. */
+    val nextEpisodeId: String? = null,
 )

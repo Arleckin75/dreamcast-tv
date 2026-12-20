@@ -209,6 +209,8 @@ class PlayerActivity : ComponentActivity() {
         load(
             saved?.episodeId ?: intent.getStringExtra("episodeId")!!,
             if (saved == null) intent.getStringExtra("stream") else null,
+            // A recreated screen continues from its saved position.
+            fromStart = saved == null && intent.getBooleanExtra("fromStart", false),
             playWhenReady = resumeOnStart,
         )
     }

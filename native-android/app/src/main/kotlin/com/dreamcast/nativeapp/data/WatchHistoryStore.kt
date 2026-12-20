@@ -39,15 +39,6 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
      * after it (marked [WatchProgress.upNext]) if it is finished and another one was known.
      */
     fun continueProgress(limit: Int = 10): List<WatchProgress> {
-        val next = mutableMapOf<Pair<Int, String>, String>()
-        database
-            .rawQuery("SELECT release_id,episode_id,next_episode_id FROM watch_entries WHERE next_episode_id IS NOT NULL", null)
-            .use {
-                while (it.moveToNext()) {
-                    val id = it.getString(0).toIntOrNull() ?: continue
-                    next[id to it.getString(1)] = it.getString(2)
-                }
-            }
         return query(
                 "WHERE (is_watched=0 OR next_episode_id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM watch_entries newer WHERE newer.release_id=w.release_id AND (newer.updated_at>w.updated_at OR (newer.updated_at=w.updated_at AND newer.rowid>w.rowid)))",
                 emptyArray(),
@@ -57,7 +48,7 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
                 if (!entry.watched) entry
                 else
                     entry.copy(
-                        episodeId = next.getValue(entry.release.id to entry.episodeId),
+                        episodeId = entry.nextEpisodeId.orEmpty(),
                         episodeTitle = "",
                         ordinal = entry.ordinal + 1,
                         positionMs = 0,
@@ -111,6 +102,7 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
             getLong(offset + 6),
             getInt(offset + 7) != 0,
             getLong(offset + 8) * 1000,
+            nextEpisodeId = getString(offset + 10),
         )
     }
 
@@ -162,7 +154,8 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
          */
         const val ENTRY_COLUMNS =
             "episode_id,release_title,episode_title,poster_url,episode_ordinal,position_ms,duration_ms,is_watched,updated_at," +
-                "(SELECT u.release_url FROM watch_entries u WHERE u.release_id=w.release_id AND u.release_url IS NOT NULL ORDER BY u.updated_at DESC,u.rowid DESC LIMIT 1)"
+                "(SELECT u.release_url FROM watch_entries u WHERE u.release_id=w.release_id AND u.release_url IS NOT NULL ORDER BY u.updated_at DESC,u.rowid DESC LIMIT 1)," +
+                "next_episode_id"
 
         /** The full page address, or null for the id-only default the site does not serve. */
         fun pageUrl(release: Release): String? =
