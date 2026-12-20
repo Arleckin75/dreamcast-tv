@@ -74,6 +74,7 @@ class DreamApplication : Application(), coil.ImageLoaderFactory {
                     snapshot.positionMs,
                     snapshot.durationMs,
                     snapshot.completed,
+                    snapshot.nextEpisodeId,
                 )
             },
             onError = {
@@ -82,6 +83,15 @@ class DreamApplication : Application(), coil.ImageLoaderFactory {
         )
     }
     lateinit var repository: Repository
+
+    /** Brings the home screen cards up to date once the queued progress is saved. */
+    fun syncWatchNext() {
+        backgroundScope.launch {
+            awaitStorageReady()
+            progressWriter.awaitPending()
+            WatchNext.sync(this@DreamApplication, storage)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

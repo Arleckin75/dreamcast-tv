@@ -25,6 +25,8 @@ data class UiSnapshot(
     val dynamicColor: Boolean = true,
     /** AniList banners on the release screen; off means the poster colour fill alone. */
     val releaseBanners: Boolean = true,
+    /** "Continue watching" cards on the TV home screen. */
+    val watchNext: Boolean = true,
     val streamTechnology: String = DEFAULT_STREAM_TECHNOLOGY,
     val profile: String = "",
     val retentionHours: Long = 8,
@@ -80,6 +82,7 @@ internal fun Storage.readUiSnapshot(
                 accent = string("settings.accent", "system"),
                 dynamicColor = boolean("settings.dynamic_color", true),
                 releaseBanners = boolean("settings.release_banners", true),
+                watchNext = boolean(WATCH_NEXT_SETTING, true),
                 streamTechnology = string("player.preferred_stream_technology", DEFAULT_STREAM_TECHNOLOGY),
             )
     if (UiSection.PROFILE in sections) result = result.copy(profile = profile())
@@ -106,7 +109,7 @@ internal fun Storage.readUiSnapshot(
         val recent = continueProgress()
         val progress =
             if (progressReleaseIds == null) recentProgress()
-            else recent + progressReleaseIds.flatMap { releaseProgress(it) }
+            else recent.filterNot { it.upNext } + progressReleaseIds.flatMap { releaseProgress(it) }
         result =
             result.copy(
                 continueWatching = recent,

@@ -110,6 +110,18 @@ internal fun Settings(model: AppViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Item(
+                        "watchnext",
+                        "Ряд на главном экране ТВ: ${if (model.ui.watchNext) "включён" else "выключен"}",
+                        R.drawable.ic_about_tv,
+                    ) {
+                        model.mutateLocal(
+                            UiSection.SETTINGS,
+                            after = { model.application.syncWatchNext() },
+                        ) {
+                            put(WATCH_NEXT_SETTING, !boolean(WATCH_NEXT_SETTING, true))
+                        }
+                    }
                     Item("cache", "Кэш", R.drawable.ic_about_document) {
                         model.navigate(Route("cache"))
                     }

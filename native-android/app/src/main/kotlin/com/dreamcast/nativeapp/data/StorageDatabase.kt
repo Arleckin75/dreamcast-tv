@@ -16,6 +16,8 @@ internal fun openStorageDatabase(context: Context): SQLiteDatabase {
     // Added in 1.0.4: the release page address, which the site needs in full (with the title
     // slug). Older databases get the column here; the schema version stays as it is.
     database.addColumnIfMissing("watch_entries", "release_url", "TEXT")
+    // The episode after this one, known when it was saved: "Continue watching" offers it.
+    database.addColumnIfMissing("watch_entries", "next_episode_id", "TEXT")
     return database
 }
 

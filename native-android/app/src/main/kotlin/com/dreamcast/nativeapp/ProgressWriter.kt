@@ -16,6 +16,7 @@ internal data class ProgressSnapshot(
     val positionMs: Long,
     val durationMs: Long,
     val completed: Boolean,
+    val nextEpisodeId: String? = null,
 )
 
 /** Application-owned FIFO: activity destruction must not cancel the final queued save. */

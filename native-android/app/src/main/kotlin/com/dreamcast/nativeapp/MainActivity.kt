@@ -194,6 +194,7 @@ class AppViewModel(app: android.app.Application) : AndroidViewModel(app) {
         val release: Release,
         val episode: Episode,
         val stream: VideoStream,
+        val fromStart: Boolean,
         val onFailure: () -> Unit,
     )
 
@@ -201,6 +202,8 @@ class AppViewModel(app: android.app.Application) : AndroidViewModel(app) {
     /** Collected by the open [MainActivity], which starts the player. */
     val playbackLaunches = launchRequests.receiveAsFlow()
     private var launching = false
+    /** "С начала" was chosen for the episode being prepared. */
+    private var startOver = false
 
     /**
      * Starts [episode] once saved progress is written. The player is opened by whichever
@@ -220,7 +223,7 @@ class AppViewModel(app: android.app.Application) : AndroidViewModel(app) {
             try {
                 application.awaitStorageReady()
                 application.progressWriter.awaitPending()
-                launchRequests.send(PlaybackLaunch(release, episode, stream, onFailure))
+                launchRequests.send(PlaybackLaunch(release, episode, stream, startOver, onFailure))
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (error: Exception) {
@@ -232,15 +235,39 @@ class AppViewModel(app: android.app.Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Continues [releaseId] from its home screen card. Only the number comes from the intent:
+     * the release and episode are the ones saved here, whoever sent it.
+     */
+    fun resume(releaseId: Int) {
+        selectSection("home")
+        viewModelScope.launch {
+            application.awaitStorageReady()
+            application.progressWriter.awaitPending()
+            val item =
+                withContext(Dispatchers.IO) {
+                    storage.continueProgress().firstOrNull { it.release.id == releaseId }
+                } ?: return@launch
+            prepare(
+                item.release,
+                item.episodeId,
+                onFailure = { navigate(Route("episodes", item.release)) },
+            )
+        }
+    }
+
     fun prepare(
         release: Release,
         episodeId: String,
         preferredTechnology: String? = null,
+        /** Ignore the saved position, whatever an older player screen saves meanwhile. */
+        fromStart: Boolean = false,
         /** Called after a failed start, on top of showing [playbackError]. */
         onFailure: () -> Unit = {},
     ) {
         if (preparing) return
         preparing = true
+        startOver = fromStart
         viewModelScope.launch {
             try {
                 val (playbackRelease, episodes) = repository.playback(release)
@@ -296,7 +323,8 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 model.playbackLaunches.collect { launch ->
                     try {
-                        PlayerLauncher.launch(this@MainActivity, launch.release, launch.episode, launch.stream)
+                        PlayerLauncher.launch(this@MainActivity, launch.release, launch.episode, launch.stream,
+                            launch.fromStart)
                     } catch (error: Exception) {
                         model.playbackError = error.message ?: "Не удалось открыть плеер"
                         launch.onFailure()
@@ -313,6 +341,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeIntent(intent: Intent) {
+        val resume = intent.getIntExtra(EXTRA_RESUME_RELEASE, 0)
+        // Reopening the task from recents repeats the card's intent: that is not a new press.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (resume > 0 && !fromRecents) model.resume(resume)
         intent.getStringExtra("release")?.let { text ->
             runCatching {
                 // Any app can start this activity: keep only what identifies the release. The
@@ -340,6 +372,7 @@ class MainActivity : ComponentActivity() {
         // The player saves progress in the background; show it once the saves have finished,
         // so returning from the player updates the episode list and "Continue watching".
         model.refreshPlayerProgress()
+        model.application.syncWatchNext()
         // Continue an update install after the user allowed it in system settings.
         model.updates.onResume()
     }
