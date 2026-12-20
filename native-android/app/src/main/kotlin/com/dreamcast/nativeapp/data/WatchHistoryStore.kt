@@ -34,13 +34,39 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
             }
     }
 
-    /** The latest unfinished episode of each release, newest first. */
-    fun continueProgress(limit: Int = 10): List<WatchProgress> =
-        query(
-            "WHERE is_watched=0 AND NOT EXISTS (SELECT 1 FROM watch_entries newer WHERE newer.release_id=w.release_id AND (newer.updated_at>w.updated_at OR (newer.updated_at=w.updated_at AND newer.rowid>w.rowid)))",
-            emptyArray(),
-            limit,
-        )
+    /**
+     * One entry per release, newest first: the latest episode if it is unfinished, or the one
+     * after it (marked [WatchProgress.upNext]) if it is finished and another one was known.
+     */
+    fun continueProgress(limit: Int = 10): List<WatchProgress> {
+        val next = mutableMapOf<Pair<Int, String>, String>()
+        database
+            .rawQuery("SELECT release_id,episode_id,next_episode_id FROM watch_entries WHERE next_episode_id IS NOT NULL", null)
+            .use {
+                while (it.moveToNext()) {
+                    val id = it.getString(0).toIntOrNull() ?: continue
+                    next[id to it.getString(1)] = it.getString(2)
+                }
+            }
+        return query(
+                "WHERE (is_watched=0 OR next_episode_id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM watch_entries newer WHERE newer.release_id=w.release_id AND (newer.updated_at>w.updated_at OR (newer.updated_at=w.updated_at AND newer.rowid>w.rowid)))",
+                emptyArray(),
+                limit,
+            )
+            .map { entry ->
+                if (!entry.watched) entry
+                else
+                    entry.copy(
+                        episodeId = next.getValue(entry.release.id to entry.episodeId),
+                        episodeTitle = "",
+                        ordinal = entry.ordinal + 1,
+                        positionMs = 0,
+                        durationMs = 0,
+                        watched = false,
+                        upNext = true,
+                    )
+            }
+    }
 
     fun releaseProgress(releaseId: Int): List<WatchProgress> =
         query("WHERE release_id=?", arrayOf(releaseId.toString()))
@@ -94,6 +120,7 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
         position: Long,
         duration: Long,
         completed: Boolean = false,
+        nextEpisodeId: String? = null,
     ) {
         val pos =
             position.coerceAtLeast(0).let { if (duration > 0) it.coerceAtMost(duration) else it }
@@ -108,8 +135,8 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
             execSQL(
                 "INSERT OR REPLACE INTO watch_entries" +
                     "(release_id,episode_id,release_title,episode_title,poster_url,episode_ordinal," +
-                    "position_ms,duration_ms,is_watched,updated_at,release_url)" +
-                    " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    "position_ms,duration_ms,is_watched,updated_at,release_url,next_episode_id)" +
+                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 arrayOf<Any?>(
                     release.id.toString(),
                     episode.id,
@@ -122,6 +149,7 @@ internal class WatchHistoryStore(database: Lazy<SQLiteDatabase>) {
                     if (watched) 1 else 0,
                     now,
                     pageUrl(release),
+                    nextEpisodeId,
                 ),
             )
         }

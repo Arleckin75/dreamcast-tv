@@ -147,6 +147,7 @@ dependencies {
     implementation("androidx.tv:tv-material:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.tvprovider:tvprovider:1.1.0")
     // Installs src/main/baseline-prof.txt on sideloaded installs, where no app store does it.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
@@ -163,6 +164,7 @@ dependencies {
     implementation( "androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation( "androidx.media3:media3-datasource-okhttp:1.11.1")
     implementation( "androidx.media3:media3-ui:1.11.1")
+    implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.media3:media3-inspector:1.11.1")
     implementation(project(":dav1d"))
     testImplementation("junit:junit:4.13.2")

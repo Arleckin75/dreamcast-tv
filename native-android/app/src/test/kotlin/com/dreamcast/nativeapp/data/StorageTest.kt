@@ -181,6 +181,21 @@ class StorageTest {
     }
 
     @Test
+    fun `a finished episode offers the next one in continue watching`() {
+        val release = Release(91, "Релиз")
+        val episode = Episode("91-1", 91, 1, "Серия 1", "")
+        storage.saveProgress(release, episode, 95000, 100000, nextEpisodeId = "91-2")
+        val next = storage.continueProgress().single()
+        assertEquals("91-2", next.episodeId)
+        assertEquals(2, next.ordinal)
+        assertEquals(0L, next.positionMs)
+        assertTrue(next.upNext)
+        // Without another episode the finished release leaves the row, as before.
+        storage.saveProgress(release, episode, 95000, 100000)
+        assertTrue(storage.continueProgress().isEmpty())
+    }
+
+    @Test
     fun `continue watching keeps the full release page address`() {
         val url = "$BASE_URL/home/release/91-pererozhdenie-diadi-isekai-ojisan"
         storage.saveProgress(Release(91, "Перерождение Дяди", url = url), Episode("91-1", 91, 1, "Серия 1", ""), 1000, 100000)

@@ -117,5 +117,6 @@ class Storage(
         position: Long,
         duration: Long,
         completed: Boolean = false,
-    ) = history.saveProgress(release, episode, position, duration, completed)
+        nextEpisodeId: String? = null,
+    ) = history.saveProgress(release, episode, position, duration, completed, nextEpisodeId)
 }

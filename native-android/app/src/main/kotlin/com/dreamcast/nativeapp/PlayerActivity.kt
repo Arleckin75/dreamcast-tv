@@ -43,6 +43,7 @@ class PlayerActivity : ComponentActivity() {
     private var selectedQuality = 0
     private var selectedSpeed = 1f
     private var player: ExoPlayer? = null
+    private var session: PlayerSession? = null
     private lateinit var video: PlayerView
     private lateinit var root: FrameLayout
     private val capabilities by lazy { VideoDecoderCapabilities(applicationContext) }
@@ -268,6 +269,7 @@ class PlayerActivity : ComponentActivity() {
         activeStream = stream
         streamTypePreference = stream.type
         video.player = null
+        closeSession()
         player?.release()
         player = null
         softwareFrameMonitor.reset()
@@ -452,11 +454,26 @@ class PlayerActivity : ComponentActivity() {
                 "DCTV_NATIVE_PLAYER",
                 "stream=${stream.type} qualityLimit=$selectedQuality speed=$selectedSpeed",
             )
-        exo.setMediaItem(MediaItem.fromUri(stream.url))
+        exo.setMediaItem(mediaItem(stream.url, release, episode))
         exo.seekTo(resumePosition)
         exo.prepare()
         resumeOnStart = playWhenReady
         exo.playWhenReady = playWhenReady && (activityStarted || inPip())
+        if (activityStarted || inPip()) openSession()
+    }
+
+    /**
+     * The system's handle on playback (voice commands, picture-in-picture buttons). It exists only
+     * while the video is on screen, so a command can never start sound with no picture.
+     */
+    private fun openSession() {
+        val exo = player ?: return
+        if (session == null) session = PlayerSession(this, exo) { seekToward(exo, it) }
+    }
+
+    private fun closeSession() {
+        session?.release()
+        session = null
     }
 
     private fun chooseDecoder() {
@@ -494,7 +511,9 @@ class PlayerActivity : ComponentActivity() {
         if (!ready || exo.playerError != null) return
         val duration = exo.duration.coerceAtLeast(0)
         resumePosition = exo.currentPosition.coerceAtLeast(0)
-        val snapshot = ProgressSnapshot(release, ep, resumePosition, duration, completed)
+        val snapshot =
+            ProgressSnapshot(release, ep, resumePosition, duration, completed,
+                nextEpisodeId = episodes.getOrNull(ep.ordinal)?.id)
         if (force || snapshot != lastSaved) {
             app.progressWriter.save(snapshot)
             lastSaved = snapshot
@@ -737,11 +756,13 @@ class PlayerActivity : ComponentActivity() {
         activityStarted = false
         seekPreview.cancel()
         controlsTimer.stop()
+        app.syncWatchNext()
         if (!inPip()) {
             resumeOnStart = player?.playWhenReady ?: resumeOnStart
             player?.pause()
             video.onPause()
             saveTimer.stop()
+            closeSession()
         }
     }
 
@@ -752,6 +773,7 @@ class PlayerActivity : ComponentActivity() {
         activityStarted = true
         video.onResume()
         if (resumeOnStart) player?.play()
+        openSession()
         saveTimer.schedule()
         if (controls.visible) reveal()
     }
@@ -803,6 +825,7 @@ class PlayerActivity : ComponentActivity() {
         completionCountdown?.dismiss()
         seekPreview.dispose()
         video.player = null
+        closeSession()
         player?.release()
         player = null
         super.onDestroy()

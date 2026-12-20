@@ -155,4 +155,6 @@ data class WatchProgress(
     val durationMs: Long,
     val watched: Boolean,
     val updatedAt: Long,
+    /** Stands for the episode after the last finished one: offered, but not started yet. */
+    val upNext: Boolean = false,
 )

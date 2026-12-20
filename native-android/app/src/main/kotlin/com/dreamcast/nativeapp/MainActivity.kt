@@ -232,6 +232,27 @@ class AppViewModel(app: android.app.Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Continues [releaseId] from its home screen card. Only the number comes from the intent:
+     * the release and episode are the ones saved here, whoever sent it.
+     */
+    fun resume(releaseId: Int) {
+        selectSection("home")
+        viewModelScope.launch {
+            application.awaitStorageReady()
+            application.progressWriter.awaitPending()
+            val item =
+                withContext(Dispatchers.IO) {
+                    storage.continueProgress().firstOrNull { it.release.id == releaseId }
+                } ?: return@launch
+            prepare(
+                item.release,
+                item.episodeId,
+                onFailure = { navigate(Route("episodes", item.release)) },
+            )
+        }
+    }
+
     fun prepare(
         release: Release,
         episodeId: String,
@@ -313,6 +334,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeIntent(intent: Intent) {
+        val resume = intent.getIntExtra(EXTRA_RESUME_RELEASE, 0)
+        if (resume > 0) model.resume(resume)
         intent.getStringExtra("release")?.let { text ->
             runCatching {
                 // Any app can start this activity: keep only what identifies the release. The
@@ -340,6 +363,7 @@ class MainActivity : ComponentActivity() {
         // The player saves progress in the background; show it once the saves have finished,
         // so returning from the player updates the episode list and "Continue watching".
         model.refreshPlayerProgress()
+        model.application.syncWatchNext()
         // Continue an update install after the user allowed it in system settings.
         model.updates.onResume()
     }
