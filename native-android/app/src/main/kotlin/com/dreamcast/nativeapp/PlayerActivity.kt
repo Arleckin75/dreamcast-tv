@@ -31,6 +31,11 @@ import org.json.JSONObject
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
+    private companion object {
+        /** The player screen opened last, to close it when another one opens. */
+        var current: java.lang.ref.WeakReference<PlayerActivity>? = null
+    }
+
     private val app
         get() = application as DreamApplication
 
@@ -85,6 +90,10 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // One player at a time: a new episode replaces the one left in picture-in-picture. Its
+        // position is queued first, so loading this one reads it.
+        current?.get()?.takeIf { it !== this && !it.isDestroyed }?.closedFromPip()
+        current = java.lang.ref.WeakReference(this)
         release = Release.fromJson(JSONObject(intent.getStringExtra("release")!!))
         root =
             object : FrameLayout(this) {
@@ -719,13 +728,13 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** Leaves playback after its PiP window was closed: save the position, pause, finish. */
+    /** Leaves playback whose PiP window is closed or replaced: save the position, pause, finish. */
     private fun closedFromPip() {
         save()
         player?.pause()
         resumeOnStart = false
         saveTimer.stop()
-        android.util.Log.i("DCTV_NATIVE_PLAYER", "pip closed")
+        android.util.Log.i("DCTV_NATIVE_PLAYER", "player closed")
         finish()
     }
 
