@@ -281,8 +281,8 @@ private fun FeaturedRelease(
                     true
                 } else false
             }
-            .focusFrame(focused, MaterialTheme.colorScheme.onSurface, 22.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .focusFrame(focused, MaterialTheme.colorScheme.onSurface, Expressive.PanelRadius)
+            .clip(Expressive.PanelShape)
             .background(MaterialTheme.colorScheme.surface)
     ) {
         AsyncImage(
@@ -318,7 +318,7 @@ private fun FeaturedRelease(
             Text(
                 release.title,
                 style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -334,7 +334,7 @@ private fun FeaturedRelease(
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
             )
-            Action("Подробнее", autofocus = autofocus, onClick = onClick)
+            Action("Подробнее", primary = true, autofocus = autofocus, onClick = onClick)
         }
         Text(
             "${if (index > 0) "‹   " else ""}${index + 1} / $count${if (index < count - 1) "   ›" else ""}",

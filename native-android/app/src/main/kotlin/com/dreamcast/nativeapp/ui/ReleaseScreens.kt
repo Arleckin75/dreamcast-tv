@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,6 +43,7 @@ import com.dreamcast.nativeapp.*
 import com.dreamcast.nativeapp.data.*
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
     val context = LocalContext.current
@@ -76,7 +79,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
         AsyncImage(
             release.posterUrl,
             release.title,
-            modifier = Modifier.width(210.dp).aspectRatio(0.7f),
+            modifier = Modifier.width(210.dp).aspectRatio(0.7f).clip(Expressive.PosterShape),
             contentScale = ContentScale.Crop,
             onSuccess = { artwork.loaded(it.result.drawable) },
             onError = { artwork.failed() },
@@ -85,23 +88,45 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(release.title, style = MaterialTheme.typography.headlineSmall)
-            if (release.originalTitle.isNotBlank()) Text(release.originalTitle)
-            Text(
+            val colors = MaterialTheme.colorScheme
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    release.title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                if (release.originalTitle.isNotBlank())
+                    Text(release.originalTitle, color = colors.onSurface.copy(alpha = 0.7f))
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (release.rating.isNotBlank())
+                    ExpressiveChip(
+                        "★ ${release.rating}",
+                        colors.primary.copy(alpha = 0.3f),
+                        strong = true,
+                    )
                 listOf(
                         release.year.takeIf { it > 0 }?.toString().orEmpty(),
                         release.type,
                         release.season,
                         release.studio,
                         release.status,
-                        release.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }.orEmpty(),
                     )
                     .filter(String::isNotEmpty)
-                    .joinToString(" • ")
-            )
-            if (release.genres.isNotBlank()) Text(release.genres)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Action("Серии", autofocus = true) { model.navigate(Route("episodes", release)) }
+                    .forEach { ExpressiveChip(it, colors.onSurface.copy(alpha = 0.14f)) }
+            }
+            if (release.genres.isNotBlank())
+                Text(release.genres, color = colors.primary, fontWeight = FontWeight.SemiBold)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Action("▶  Серии", primary = true, autofocus = true) {
+                    model.navigate(Route("episodes", release))
+                }
                 Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
                 Action(if (subscribed) "Отписаться" else "Новые серии") {
                     model.mutateLocal(
@@ -140,7 +165,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
 @Composable
 private fun Description(text: String) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Expressive.ContainerShape
     Text(
         text,
         fontSize = 18.sp,
@@ -155,8 +180,12 @@ private fun Description(text: String) {
                     else Color.Transparent,
                     shape,
                 )
-                .focusFrame(focused, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), 12.dp)
-                .padding(12.dp),
+                .focusFrame(
+                    focused,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    Expressive.ContainerRadius,
+                )
+                .padding(16.dp),
     )
 }
 
@@ -173,8 +202,8 @@ private fun EpisodeAction(
     LaunchedEffect(autofocus) { if (autofocus) focus.requestFocus() }
     GuiButton(
         onClick = onClick,
-        modifier = modifier.focusRequester(focus).height(44.dp * 1.05f),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+        modifier = modifier.focusRequester(focus).height(48.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     ) {
         // 14 sp: smaller text is hard to read from the sofa.
         androidx.tv.material3.Text(
