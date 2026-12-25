@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 
 /** One grey shape of a skeleton. */
 @Composable
-private fun Bone(modifier: Modifier, shape: Shape = RoundedCornerShape(8.dp)) =
+private fun Bone(modifier: Modifier, shape: Shape = RoundedCornerShape(12.dp)) =
     Box(modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), shape))
 
 @Composable
@@ -69,10 +69,15 @@ private fun TextLines(widths: List<Float>, height: Dp = 18.dp) {
 /** A poster card: cover (0.7 aspect), title and metadata lines, as in [Poster]. */
 @Composable
 private fun PosterBone(modifier: Modifier = Modifier) {
-    Column(modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Bone(Modifier.fillMaxWidth().aspectRatio(0.70f))
-        Bone(Modifier.fillMaxWidth(0.85f).height(16.dp))
-        Bone(Modifier.fillMaxWidth(0.5f).height(12.dp))
+    Column(
+        modifier
+            .reserveFocusScale(1.065f)
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Bone(Modifier.fillMaxWidth().aspectRatio(0.70f), Expressive.CoverShape)
+        Bone(Modifier.padding(horizontal = 4.dp).fillMaxWidth(0.85f).height(16.dp))
+        Bone(Modifier.padding(horizontal = 4.dp).fillMaxWidth(0.5f).height(12.dp))
     }
 }
 
@@ -83,21 +88,23 @@ internal fun BannerSkeleton() {
         Modifier.fillMaxWidth()
             .height(270.dp)
             .skeleton()
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surface, Expressive.PanelShape)
     ) {
         Bone(
             Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.44f).fillMaxHeight(),
-            RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
+            RoundedCornerShape(topEnd = Expressive.PanelRadius, bottomEnd = Expressive.PanelRadius),
         )
         Column(
-            Modifier.fillMaxWidth(0.62f).align(Alignment.CenterStart).padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxWidth(0.62f)
+                .align(Alignment.CenterStart)
+                .padding(horizontal = 28.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Bone(Modifier.width(150.dp).height(10.dp))
             Bone(Modifier.fillMaxWidth(0.85f).height(30.dp))
             Bone(Modifier.fillMaxWidth(0.55f).height(30.dp))
             Bone(Modifier.fillMaxWidth(0.6f).height(16.dp))
-            Bone(Modifier.width(150.dp).height(44.dp), RoundedCornerShape(50))
+            Bone(Modifier.width(170.dp).height(56.dp), RoundedCornerShape(50))
         }
     }
 }
@@ -143,6 +150,6 @@ internal fun EpisodeListSkeleton(count: Int = 6) {
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp).skeleton(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        repeat(count) { Bone(Modifier.fillMaxWidth().height(46.dp), RoundedCornerShape(50)) }
+        repeat(count) { Bone(Modifier.fillMaxWidth().height(48.dp), RoundedCornerShape(50)) }
     }
 }

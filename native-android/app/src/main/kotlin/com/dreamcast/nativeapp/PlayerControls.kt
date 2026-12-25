@@ -1,5 +1,6 @@
 package com.dreamcast.nativeapp
 
+import android.animation.ValueAnimator
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -7,6 +8,7 @@ import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.*
+import android.view.animation.OvershootInterpolator
 import android.widget.*
 import androidx.core.graphics.withRotation
 import androidx.core.graphics.withTranslation
@@ -68,7 +70,7 @@ internal class PlayerControls(
                 action()
             }
             setOnFocusChangeListener { _, focused ->
-                invalidate()
+                morph(focused)
                 if (focused) onInteraction()
             }
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) }
@@ -161,7 +163,7 @@ internal class PlayerControls(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(20), dp(24), dp(20))
-            background = rounded(0xDB181818.toInt(), dp(16))
+            background = rounded(0xDB181818.toInt(), dp(28))
         }
     private val loadingText = label(15f)
     private val errorPanel =
@@ -169,7 +171,7 @@ internal class PlayerControls(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(20), dp(24), dp(20))
-            background = rounded(0xF0181818.toInt(), dp(16))
+            background = rounded(0xF0181818.toInt(), dp(32))
         }
     private val error =
         label(18f).apply {
@@ -183,14 +185,15 @@ internal class PlayerControls(
             this.text = text
             isAllCaps = false
             setTextColor(Color.WHITE)
-            background = rounded(0xFF303030.toInt(), dp(24))
+            val shape = rounded(0xFF303030.toInt(), dp(24))
+            background = shape
             setOnClickListener {
                 onInteraction()
                 action()
             }
             setOnFocusChangeListener { _, focused ->
                 setTextColor(if (focused) Color.BLACK else Color.WHITE)
-                background = rounded(if (focused) Color.WHITE else 0xFF303030.toInt(), dp(24))
+                morphFocus(shape, focused, dp(24), dp(14), 1.06f)
                 if (focused) onInteraction()
             }
         }
@@ -208,7 +211,7 @@ internal class PlayerControls(
     private val previewImage =
         ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_XY
-            background = rounded(0xFF202020.toInt(), dp(8))
+            background = rounded(0xFF202020.toInt(), dp(16))
             clipToOutline = true
             visibility = View.GONE
         }
@@ -235,6 +238,9 @@ internal class PlayerControls(
     private var playbackSeekable = false
     private var dragging = false
     private var errorVisible = false
+    // No player yet: the buttons would do nothing and the menus would be half empty.
+    private var preparing = true
+    private var focusBeforePreparing: View? = null
     private var shown = true
     val visible: Boolean
         get() = shown
@@ -327,7 +333,9 @@ internal class PlayerControls(
             },
             LinearLayout.LayoutParams(dp(40), dp(40)),
         )
-        loading.addView(loadingText)
+        // A fixed room for the longest message: the box kept the spinner's width and cut it.
+        loadingText.gravity = Gravity.CENTER
+        loading.addView(loadingText, LinearLayout.LayoutParams(dp(200), -2))
         root.addView(loading, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         root.addView(preview, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         // A frame arriving later makes the preview taller; the panel may still be laying out.
@@ -547,7 +555,22 @@ internal class PlayerControls(
     fun showLoading(text: String?) {
         loading.visibility = if (text == null) View.GONE else View.VISIBLE
         loadingText.text = text.orEmpty()
-        actions.visibility = if (text != null || errorVisible) View.GONE else View.VISIBLE
+        // The buttons stay while buffering: hiding them after every seek dropped the focus.
+    }
+
+    /** While a stream is being opened the buttons are hidden; the focused one gets focus back. */
+    fun setPreparing(value: Boolean) {
+        if (preparing == value) return
+        if (value) focusBeforePreparing = actions.findFocus()
+        preparing = value
+        updateActions()
+        if (!value && shown && !errorVisible)
+            focusBeforePreparing?.requestFocus() ?: run { if (!timeline.hasFocus()) toggle.requestFocus() }
+    }
+
+    // Invisible, not gone: the timeline above must not move.
+    private fun updateActions() {
+        actions.visibility = if (errorVisible || preparing) View.INVISIBLE else View.VISIBLE
     }
 
     fun showError(text: String?) {
@@ -555,7 +578,7 @@ internal class PlayerControls(
         error.text = text.orEmpty()
         errorPanel.visibility = if (errorVisible) View.VISIBLE else View.GONE
         bottom.visibility = if (errorVisible) View.GONE else View.VISIBLE
-        actions.visibility = if (errorVisible) View.GONE else View.VISIBLE
+        updateActions()
         if (errorVisible) {
             showLoading(null)
             show(true)
@@ -590,6 +613,38 @@ private fun rounded(color: Int, radius: Int) =
         cornerRadius = radius.toFloat()
     }
 
+/**
+ * The expressive focus of a player button: it turns white, its corners morph from [restRadius] to
+ * [focusRadius] and it springs up to [grow].
+ */
+private fun View.morphFocus(
+    shape: GradientDrawable,
+    focused: Boolean,
+    restRadius: Int,
+    focusRadius: Int,
+    grow: Float,
+) {
+    shape.setColor(if (focused) Color.WHITE else 0xFF303030.toInt())
+    (tag as? ValueAnimator)?.cancel()
+    tag =
+        ValueAnimator.ofFloat(
+                shape.cornerRadius,
+                (if (focused) focusRadius else restRadius).toFloat(),
+            )
+            .apply {
+                duration = 250
+                interpolator = OvershootInterpolator()
+                addUpdateListener { shape.cornerRadius = it.animatedValue as Float }
+                start()
+            }
+    animate()
+        .scaleX(if (focused) grow else 1f)
+        .scaleY(if (focused) grow else 1f)
+        .setDuration(250)
+        .setInterpolator(OvershootInterpolator())
+        .start()
+}
+
 /** Right-hand settings sheet; focus, selection and click are available with a TV remote. */
 internal fun showPlayerMenu(
     context: Context,
@@ -608,13 +663,14 @@ internal fun showPlayerMenu(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(28), dp(24), dp(24))
             minimumHeight = context.resources.displayMetrics.heightPixels
-            background = rounded(0xFF212121.toInt(), dp(16))
+            background = rounded(0xFF212121.toInt(), dp(32))
         }
     content.addView(
         TextView(context).apply {
             tag = "player-menu-title"
             text = title
             textSize = 23f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             setPadding(dp(12), 0, 0, dp(20))
         }
@@ -639,10 +695,12 @@ internal fun showPlayerMenu(
                 textSize = 16f
                 setTextColor(if (isEnabled) Color.WHITE else Color.GRAY)
                 setPadding(dp(16), 0, dp(16), 0)
-                background = rounded(0xFF303030.toInt(), dp(27))
+                val shape = rounded(0xFF303030.toInt(), dp(27))
+                background = shape
                 setOnFocusChangeListener { _, focused ->
                     setTextColor(if (focused) Color.BLACK else Color.WHITE)
-                    background = rounded(if (focused) Color.WHITE else 0xFF303030.toInt(), dp(27))
+                    // Full-width rows only morph: growing would cut them at the sheet's edge.
+                    morphFocus(shape, focused, dp(27), dp(14), 1f)
                 }
                 setOnClickListener {
                     if (!isEnabled) return@setOnClickListener
@@ -682,6 +740,30 @@ private class TransportButton(context: Context, var kind: String) : View(context
         }
     private val rewindArrow = arrow(-13f)
     private val forwardArrow = arrow(13f)
+    // 0 is the resting circle, 1 the focused rounded square.
+    private var morph = 0f
+    private var animator: ValueAnimator? = null
+
+    fun morph(focused: Boolean) {
+        animator?.cancel()
+        animator =
+            ValueAnimator.ofFloat(morph, if (focused) 1f else 0f).apply {
+                duration = 250
+                interpolator = OvershootInterpolator()
+                addUpdateListener {
+                    morph = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        animate()
+            .scaleX(if (focused) 1.1f else 1f)
+            .scaleY(if (focused) 1.1f else 1f)
+            .setDuration(250)
+            .setInterpolator(OvershootInterpolator())
+            .start()
+        invalidate()
+    }
 
     private fun arrow(x: Float) =
         Path().apply {
@@ -701,7 +783,9 @@ private class TransportButton(context: Context, var kind: String) : View(context
         canvas.withTranslation(width / 2f, height / 2f) {
             paint.style = Paint.Style.FILL
             paint.color = if (hasFocus()) Color.WHITE else 0x66000000
-            canvas.drawCircle(0f, 0f, size * 0.46f, paint)
+            val half = size * 0.46f
+            val corner = half * (1f - 0.6f * morph)
+            canvas.drawRoundRect(-half, -half, half, half, corner, corner, paint)
             canvas.scale(size / 64f, size / 64f)
             paint.color = if (hasFocus()) Color.BLACK else Color.WHITE
             paint.strokeWidth = 2.7f

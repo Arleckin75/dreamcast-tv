@@ -1,5 +1,6 @@
 package com.dreamcast.nativeapp.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -10,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +30,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dreamcast.nativeapp.*
@@ -62,7 +61,7 @@ internal fun AboutPanel(
                     else Modifier
                 ),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(22.dp),
+        shape = Expressive.PanelShape,
         border =
             androidx.compose.foundation.BorderStroke(
                 if (focused) 2.dp else 1.dp,
@@ -74,7 +73,6 @@ internal fun AboutPanel(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
                 )
             content()
         }
@@ -130,7 +128,7 @@ private fun AboutDocument(text: String) {
                 .border(
                     if (focused) 2.dp else 1.dp,
                     MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.65f else 0.3f),
-                    RoundedCornerShape(12.dp),
+                    Expressive.CoverShape,
                 )
                 .verticalScroll(scroll)
                 .focusRequester(requester)
@@ -166,7 +164,9 @@ internal fun About() {
     var licenseDocument by remember { mutableStateOf<OpenSourceLicense?>(null) }
     // The screen opens on its first button; once anything had focus, it is left alone.
     var started by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(
+    val page = rememberLazyListState()
+    FadingLazyColumn(
+        state = page,
         verticalArrangement = Arrangement.spacedBy(18.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
     ) {
@@ -180,14 +180,13 @@ internal fun About() {
                         painterResource(R.drawable.tv_banner),
                         "Dream Cast TV",
                         modifier =
-                            Modifier.width(150.dp).height(88.dp).clip(RoundedCornerShape(16.dp)),
+                            Modifier.width(150.dp).height(88.dp).clip(Expressive.CoverShape),
                         contentScale = ContentScale.Fit,
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             "Dream Cast TV",
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Medium,
                         )
                         Text(
                             "Приложение для просмотра релизов Dream Cast на Android TV.",

@@ -1,5 +1,6 @@
 package com.dreamcast.nativeapp.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -119,8 +120,10 @@ internal fun Catalog(model: AppViewModel) {
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        LazyColumn(
+                        val genreList = rememberLazyListState()
+                        FadingLazyColumn(
                             Modifier.weight(1f).heightIn(max = 320.dp),
+                            state = genreList,
                             contentPadding = PaddingValues(vertical = 6.dp),
                         ) {
                             // Genres without releases are hidden unless already chosen.
@@ -149,14 +152,15 @@ internal fun Catalog(model: AppViewModel) {
                                         genreCounts[genre.id]?.let { "${genre.name} ($it)" }
                                             ?: genre.name,
                                         fontSize = 16.sp,
-                                        maxLines = 1,
+                                        // A long name wraps instead of losing its count.
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                         }
                         Column(
-                            Modifier.width(132.dp),
+                            Modifier.width(144.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Action("Применить", Modifier.fillMaxWidth()) {

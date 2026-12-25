@@ -1,5 +1,6 @@
 package com.dreamcast.nativeapp.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -41,7 +42,9 @@ internal fun Settings(model: AppViewModel) {
             focused = key
             onClick()
         }
-    LazyColumn(
+    val page = rememberLazyListState()
+    FadingLazyColumn(
+        state = page,
         verticalArrangement = Arrangement.spacedBy(18.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
     ) {

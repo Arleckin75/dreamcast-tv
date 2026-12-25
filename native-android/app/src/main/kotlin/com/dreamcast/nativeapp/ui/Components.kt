@@ -1,11 +1,20 @@
 package com.dreamcast.nativeapp.ui
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -27,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
@@ -47,7 +57,7 @@ import com.dreamcast.nativeapp.*
 import com.dreamcast.nativeapp.data.*
 
 /** Reserve the maximum focused bounds even while unfocused, including an antialiasing margin. */
-private fun Modifier.reserveFocusScale(scale: Float): Modifier = layout { measurable, constraints ->
+internal fun Modifier.reserveFocusScale(scale: Float): Modifier = layout { measurable, constraints ->
     val edge = 1.dp.roundToPx()
     fun shrink(value: Int) =
         if (value == Constraints.Infinity) value
@@ -76,31 +86,76 @@ internal fun GuiButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     selected: Boolean = false,
+    /** The main action of a screen: larger and filled with the accent. */
+    primary: Boolean = false,
     iconOnly: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
-    val foreground = MaterialTheme.colorScheme.onSurface
+    val colors = MaterialTheme.colorScheme
+    val foreground = colors.onSurface
+    var focused by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // Expressive shape morph: a pill at rest, squarer when selected or focused.
+    // Both animations are read only inside the layer block below: a frame of the morph redraws
+    // the button without recomposing it.
+    val radius =
+        animateDpAsState(
+            when {
+                pressed -> Expressive.PressedRadius
+                focused || selected -> Expressive.FocusRadius
+                else -> Expressive.RestRadius
+            },
+            Expressive.spatialSpring(),
+            label = "buttonShape",
+        )
+    val grow = if (primary) 1.08f else 1.05f
+    val scale =
+        animateFloatAsState(
+            if (pressed) 1.02f else if (focused) grow else 1f,
+            Expressive.spatialSpring(),
+            label = "buttonScale",
+        )
+    val accented = primary || selected
     TvButton(
         onClick = onClick,
-        modifier = modifier.reserveFocusScale(1.04f).heightIn(min = 44.dp),
+        modifier =
+            modifier
+                .onFocusChanged { focused = it.hasFocus }
+                // Room for the spring's overshoot, so the neighbours and the edge never cut it.
+                .reserveFocusScale(grow + 0.02f)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    shape = RoundedCornerShape(radius.value.coerceAtLeast(0.dp))
+                    clip = true
+                }
+                .heightIn(min = if (primary) 56.dp else 44.dp),
         enabled = enabled,
+        interactionSource = interaction,
         contentPadding = contentPadding,
-        shape = TvButtonDefaults.shape(shape = RoundedCornerShape(50)),
+        // The layer above clips to the animated shape.
+        shape =
+            TvButtonDefaults.shape(
+                shape = RectangleShape,
+                focusedShape = RectangleShape,
+                pressedShape = RectangleShape,
+                disabledShape = RectangleShape,
+                focusedDisabledShape = RectangleShape,
+            ),
         colors =
             TvButtonDefaults.colors(
                 containerColor =
-                    foreground.copy(alpha = if (selected) 0.22f else if (iconOnly) 0f else 0.12f),
-                contentColor = foreground,
+                    if (accented) colors.primary
+                    else foreground.copy(alpha = if (iconOnly) 0f else 0.14f),
+                contentColor = if (accented) colors.onPrimary else foreground,
                 focusedContainerColor = foreground,
-                focusedContentColor = MaterialTheme.colorScheme.surface,
+                focusedContentColor = colors.surface,
             ),
+        // The spring above does the scaling.
         scale =
-            TvButtonDefaults.scale(
-                focusedScale = 1.04f,
-                pressedScale = 1.04f,
-                focusedDisabledScale = 1.04f,
-            ),
+            TvButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f, focusedDisabledScale = 1f),
         content = content,
     )
 }
@@ -134,6 +189,7 @@ internal fun Action(
     enabled: Boolean = true,
     autofocus: Boolean = false,
     selected: Boolean = false,
+    primary: Boolean = false,
     onClick: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
@@ -143,11 +199,15 @@ internal fun Action(
         modifier = modifier.focusRequester(focus),
         enabled = enabled,
         selected = selected,
+        primary = primary,
+        contentPadding =
+            if (primary) PaddingValues(horizontal = 32.dp, vertical = 14.dp)
+            else PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
         androidx.tv.material3.Text(
             text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = if (primary) 20.sp else 16.sp,
+            fontWeight = if (primary) FontWeight.ExtraBold else FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -179,7 +239,7 @@ internal fun Stale() {
         "Нет свежих данных. Показана сохранённая версия.",
         modifier =
             Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .background(MaterialTheme.colorScheme.secondaryContainer, Expressive.CoverShape)
                 .padding(12.dp),
     )
 }
@@ -202,7 +262,7 @@ internal fun ChoiceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 header?.invoke()
-                LazyColumn(
+                FadingLazyColumn(
                     Modifier.heightIn(max = 330.dp),
                     state = list,
                     contentPadding = PaddingValues(vertical = 6.dp),
@@ -261,8 +321,8 @@ internal fun Poster(
     var focused by remember { mutableStateOf(false) }
     val scale by
         animateFloatAsState(
-            if (focused) 1.035f else 1f,
-            animationSpec = tween(140),
+            if (focused) 1.05f else 1f,
+            animationSpec = Expressive.spatialSpring(),
             label = "posterFocus",
         )
     val focusColor = MaterialTheme.colorScheme.onSurface
@@ -283,18 +343,19 @@ internal fun Poster(
                 indication = null,
                 onClick = onClick,
             )
-            .reserveFocusScale(1.035f)
+            .reserveFocusScale(1.065f)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .focusFrame(focused, focusColor, 12.dp)
-            .padding(5.dp)
+            .focusFrame(focused, focusColor, Expressive.ContainerRadius)
+            // The frame's corners are large: keep the cover and the text clear of them.
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp)
     ) {
         Box(
             Modifier.fillMaxWidth()
                 .aspectRatio(0.70f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Expressive.CoverShape)
         ) {
             AsyncImage(
                 release.posterUrl,
@@ -316,11 +377,14 @@ internal fun Poster(
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             progress?.let { value ->
-                // Watched part of the episode in progress, along the bottom of the cover.
+                // Watched part of the episode in progress, along the bottom of the cover, inset so
+                // the rounded corners do not cut a short bar away.
                 Box(
                     Modifier.align(Alignment.BottomStart)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
                         .fillMaxWidth()
                         .height(4.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.55f))
                 ) {
                     Box(
@@ -331,24 +395,26 @@ internal fun Poster(
                 }
             }
         }
-        PosterTitle(release.title, focused)
-        val details =
-            listOfNotNull(
-                    release.type.takeIf(String::isNotEmpty),
-                    release.year.takeIf { it > 0 }?.toString(),
-                    release.currentEpisodes.takeIf { it > 0 }?.let { "$it сер." },
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            PosterTitle(release.title, focused)
+            val details =
+                listOfNotNull(
+                        release.type.takeIf(String::isNotEmpty),
+                        release.year.takeIf { it > 0 }?.toString(),
+                        release.currentEpisodes.takeIf { it > 0 }?.let { "$it сер." },
+                    )
+                    .joinToString(" • ")
+            // Watch history keeps only the title and cover; no empty line under them.
+            if (details.isNotEmpty())
+                Text(
+                    details,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
                 )
-                .joinToString(" • ")
-        // Watch history keeps only the title and cover; no empty line under them.
-        if (details.isNotEmpty())
-            Text(
-                details,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        caption?.let {
-            Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            caption?.let {
+                Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
@@ -406,6 +472,66 @@ internal fun Modifier.focusFrame(focused: Boolean, color: Color, radius: Dp): Mo
             )
         }
     }
+
+/**
+ * A menu list whose edges fade while there is more beyond them. Scrolling keeps the focused row
+ * clear of the fade, so it is never dimmed.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FadingLazyColumn(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: LazyListScope.() -> Unit,
+) {
+    val density = LocalDensity.current
+    val spec = remember(density) { VisibleItemScrollSpec(with(density) { (FADE + 4.dp).toPx() }) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+        LazyColumn(
+            modifier.fadingEdges(state, FADE),
+            state = state,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            content = content,
+        )
+    }
+}
+
+private val FADE = 28.dp
+
+/**
+ * Fades the edge of a scrolling menu while there is more beyond it, so a partly shown row reads
+ * as "scroll on" and not as a button cut in half.
+ */
+private fun Modifier.fadingEdges(state: ScrollableState, length: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val edge = length.toPx()
+            if (state.canScrollBackward)
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black),
+                        startY = 0f,
+                        endY = edge,
+                    ),
+                    size = Size(size.width, edge),
+                    blendMode = BlendMode.DstIn,
+                )
+            if (state.canScrollForward)
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(Color.Black, Color.Transparent),
+                        startY = size.height - edge,
+                        endY = size.height,
+                    ),
+                    topLeft = Offset(0f, size.height - edge),
+                    size = Size(size.width, edge),
+                    blendMode = BlendMode.DstIn,
+                )
+        }
 
 /**
  * A horizontal row whose cards are sized so exactly [perScreen] fit the screen width: the last

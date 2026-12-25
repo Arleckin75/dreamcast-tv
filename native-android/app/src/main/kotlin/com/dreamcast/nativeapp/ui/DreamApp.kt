@@ -130,7 +130,11 @@ private fun DreamAppContent(model: AppViewModel) {
                         blue = accent.blue * 0.55f,
                     )
             )
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(
+        colorScheme = colors,
+        shapes = Expressive.Shapes,
+        typography = Expressive.Typography,
+    ) {
         androidx.tv.material3.MaterialTheme(
             colorScheme =
                 if (dark)
