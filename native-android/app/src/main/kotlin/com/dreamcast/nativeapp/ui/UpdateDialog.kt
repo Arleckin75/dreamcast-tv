@@ -4,17 +4,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.dreamcast.nativeapp.BuildConfig
 import com.dreamcast.nativeapp.update.UpdateController
 import com.dreamcast.nativeapp.update.UpdateState
-import com.dreamcast.nativeapp.update.shortNotes
+import com.dreamcast.nativeapp.update.readableNotes
 
 /** Dialog for every step of the update flow; nothing is shown when there is no update state. */
 @Composable
@@ -36,8 +37,9 @@ internal fun UpdateDialog(updates: UpdateController) {
             UpdateAlert("Доступна версия ${state.release.version}", onDismiss = updates::dismiss, text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Установлена версия ${BuildConfig.VERSION_NAME}.")
-                    shortNotes(state.release.notes).takeIf { it.isNotBlank() }?.let {
-                        Text(it, maxLines = 12, overflow = TextOverflow.Ellipsis)
+                    // Up from the buttons reaches the text, the arrows then scroll it.
+                    readableNotes(state.release.notes).takeIf { it.isNotBlank() }?.let {
+                        AboutDocument(it, autofocus = false)
                     }
                 }
             }) {
@@ -90,6 +92,9 @@ private fun UpdateAlert(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Wide enough for three buttons in a row with whole labels.
+        modifier = Modifier.width(600.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(title) },
         text = text,
         confirmButton = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() } },

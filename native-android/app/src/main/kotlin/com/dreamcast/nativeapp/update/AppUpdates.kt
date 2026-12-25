@@ -73,9 +73,50 @@ internal fun parseSha256(text: String): String? =
         it.matches(Regex("[0-9a-f]{64}"))
     }
 
-/** Release notes shortened for a TV dialog. */
-internal fun shortNotes(notes: String, maxLines: Int = 12): String {
-    val lines = notes.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
-    return if (lines.size <= maxLines) lines.joinToString("\n")
-    else (lines.take(maxLines) + "…").joinToString("\n")
+/**
+ * Release notes as plain text for the TV dialog: what changed, without Markdown marks, with the
+ * hard-wrapped lines joined. The title, the introduction and the sections about installing and
+ * checks are left to the release page. Notes without sections are already written for this dialog:
+ * their lines stay as they are.
+ */
+internal fun readableNotes(notes: String): String {
+    val all = notes.lines()
+    val first = all.indexOfFirst { it.startsWith("## ") }
+    val result = mutableListOf<String>()
+    var skipped = false
+    // Only the sectioned Markdown files wrap their lines.
+    val wrapped = first >= 0
+    // Whether the next plain line continues the last one.
+    var open = false
+    for (raw in if (first < 0) all else all.drop(first)) {
+        val line =
+            raw.trim()
+                .replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1")
+                .replace("**", "")
+                .replace("`", "")
+        val heading = line.startsWith("#")
+        if (heading) {
+            val title = line.trimStart('#').trim()
+            skipped = title.startsWith("Установка") || title.startsWith("Проверки")
+        }
+        when {
+            skipped -> Unit
+            line.isEmpty() -> open = false
+            heading -> {
+                if (result.isNotEmpty()) result += ""
+                result += line.trimStart('#').trim()
+                open = false
+            }
+            line.startsWith("- ") || line.startsWith("* ") -> {
+                result += "• " + line.drop(2).trim()
+                open = wrapped
+            }
+            open -> result[result.lastIndex] = "${result.last()} $line"
+            else -> {
+                result += line
+                open = wrapped
+            }
+        }
+    }
+    return result.joinToString("\n").trim()
 }
