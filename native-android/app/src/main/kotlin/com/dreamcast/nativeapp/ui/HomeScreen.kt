@@ -306,8 +306,11 @@ private fun FeaturedRelease(
                 )
         )
         Column(
-            Modifier.fillMaxWidth(0.62f).align(Alignment.CenterStart).padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            // Tight vertically: a two-line title must still leave the large button whole.
+            Modifier.fillMaxWidth(0.62f)
+                .align(Alignment.CenterStart)
+                .padding(horizontal = 28.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 "ПОСЛЕДНИЕ ОБНОВЛЕНИЯ",

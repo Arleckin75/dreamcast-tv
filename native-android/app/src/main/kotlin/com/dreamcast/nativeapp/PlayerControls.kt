@@ -550,7 +550,7 @@ internal class PlayerControls(
     fun showLoading(text: String?) {
         loading.visibility = if (text == null) View.GONE else View.VISIBLE
         loadingText.text = text.orEmpty()
-        actions.visibility = if (text != null || errorVisible) View.GONE else View.VISIBLE
+        // The buttons stay while buffering: hiding them after every seek dropped the focus.
     }
 
     fun showError(text: String?) {

@@ -1,5 +1,13 @@
 package com.dreamcast.nativeapp.ui
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -254,7 +262,7 @@ internal fun ChoiceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 header?.invoke()
-                LazyColumn(
+                FadingLazyColumn(
                     Modifier.heightIn(max = 330.dp),
                     state = list,
                     contentPadding = PaddingValues(vertical = 6.dp),
@@ -369,11 +377,14 @@ internal fun Poster(
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             progress?.let { value ->
-                // Watched part of the episode in progress, along the bottom of the cover.
+                // Watched part of the episode in progress, along the bottom of the cover, inset so
+                // the rounded corners do not cut a short bar away.
                 Box(
                     Modifier.align(Alignment.BottomStart)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
                         .fillMaxWidth()
                         .height(4.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.55f))
                 ) {
                     Box(
@@ -461,6 +472,66 @@ internal fun Modifier.focusFrame(focused: Boolean, color: Color, radius: Dp): Mo
             )
         }
     }
+
+/**
+ * A menu list whose edges fade while there is more beyond them. Scrolling keeps the focused row
+ * clear of the fade, so it is never dimmed.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FadingLazyColumn(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: LazyListScope.() -> Unit,
+) {
+    val density = LocalDensity.current
+    val spec = remember(density) { VisibleItemScrollSpec(with(density) { (FADE + 4.dp).toPx() }) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+        LazyColumn(
+            modifier.fadingEdges(state, FADE),
+            state = state,
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            content = content,
+        )
+    }
+}
+
+private val FADE = 28.dp
+
+/**
+ * Fades the edge of a scrolling menu while there is more beyond it, so a partly shown row reads
+ * as "scroll on" and not as a button cut in half.
+ */
+private fun Modifier.fadingEdges(state: ScrollableState, length: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val edge = length.toPx()
+            if (state.canScrollBackward)
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black),
+                        startY = 0f,
+                        endY = edge,
+                    ),
+                    size = Size(size.width, edge),
+                    blendMode = BlendMode.DstIn,
+                )
+            if (state.canScrollForward)
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(Color.Black, Color.Transparent),
+                        startY = size.height - edge,
+                        endY = size.height,
+                    ),
+                    topLeft = Offset(0f, size.height - edge),
+                    size = Size(size.width, edge),
+                    blendMode = BlendMode.DstIn,
+                )
+        }
 
 /**
  * A horizontal row whose cards are sized so exactly [perScreen] fit the screen width: the last

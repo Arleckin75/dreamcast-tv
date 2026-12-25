@@ -240,7 +240,7 @@ internal fun Episodes(model: AppViewModel, release: Release) {
     if (data.loading && data.value == null) EpisodeListSkeleton()
     data.error?.let { ErrorState(it) { retry++ } }
     if (data.value?.stale == true) Stale()
-    LazyColumn(
+    FadingLazyColumn(
         state = listState,
         modifier = Modifier.fillMaxWidth().heightIn(max = 330.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),

@@ -1,5 +1,6 @@
 package com.dreamcast.nativeapp.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -163,7 +164,9 @@ internal fun About() {
     var licenseDocument by remember { mutableStateOf<OpenSourceLicense?>(null) }
     // The screen opens on its first button; once anything had focus, it is left alone.
     var started by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(
+    val page = rememberLazyListState()
+    FadingLazyColumn(
+        state = page,
         verticalArrangement = Arrangement.spacedBy(18.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
     ) {
