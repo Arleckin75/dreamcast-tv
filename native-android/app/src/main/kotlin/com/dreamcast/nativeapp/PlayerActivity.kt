@@ -285,6 +285,7 @@ class PlayerActivity : ComponentActivity() {
         player = null
         softwareFrameMonitor.reset()
         softwareQuality.newEpisode("${release.id}/${episode?.id}")
+        controls.setPreparing(true)
         controls.showLoading("Проверка видеопотока…")
         playbackJob = lifecycleScope.launch {
             try {
@@ -393,6 +394,7 @@ class PlayerActivity : ComponentActivity() {
                     controls.showLoading(if (state == Player.STATE_BUFFERING) "Загрузка…" else null)
                     if (state == Player.STATE_READY) {
                         ready = true
+                        controls.setPreparing(false)
                         if (exo.playWhenReady) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
@@ -543,6 +545,7 @@ class PlayerActivity : ComponentActivity() {
         save()
         ready = false
         player?.stop()
+        controls.setPreparing(true)
         resumePosition = 0
         retryCount = 0
         episode = null

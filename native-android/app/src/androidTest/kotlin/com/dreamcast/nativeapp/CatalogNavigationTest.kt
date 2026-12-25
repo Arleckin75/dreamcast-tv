@@ -223,7 +223,7 @@ class CatalogNavigationTest {
                     compose.onAllNodesWithText("В библиотеку").fetchSemanticsNodes().isNotEmpty()
                 }
                 assertBackdrop(red = true)
-                compose.onNodeWithText("Серии").remoteClick()
+                compose.onNodeWithText("▶  Серии").remoteClick()
                 compose.waitUntil(15000) {
                     compose.onAllNodesWithText("Серия 1").fetchSemanticsNodes().isNotEmpty()
                 }

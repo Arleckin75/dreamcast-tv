@@ -69,10 +69,15 @@ private fun TextLines(widths: List<Float>, height: Dp = 18.dp) {
 /** A poster card: cover (0.7 aspect), title and metadata lines, as in [Poster]. */
 @Composable
 private fun PosterBone(modifier: Modifier = Modifier) {
-    Column(modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier
+            .reserveFocusScale(1.065f)
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Bone(Modifier.fillMaxWidth().aspectRatio(0.70f), Expressive.CoverShape)
-        Bone(Modifier.fillMaxWidth(0.85f).height(16.dp))
-        Bone(Modifier.fillMaxWidth(0.5f).height(12.dp))
+        Bone(Modifier.padding(horizontal = 4.dp).fillMaxWidth(0.85f).height(16.dp))
+        Bone(Modifier.padding(horizontal = 4.dp).fillMaxWidth(0.5f).height(12.dp))
     }
 }
 
@@ -90,8 +95,10 @@ internal fun BannerSkeleton() {
             RoundedCornerShape(topEnd = Expressive.PanelRadius, bottomEnd = Expressive.PanelRadius),
         )
         Column(
-            Modifier.fillMaxWidth(0.62f).align(Alignment.CenterStart).padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxWidth(0.62f)
+                .align(Alignment.CenterStart)
+                .padding(horizontal = 28.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Bone(Modifier.width(150.dp).height(10.dp))
             Bone(Modifier.fillMaxWidth(0.85f).height(30.dp))

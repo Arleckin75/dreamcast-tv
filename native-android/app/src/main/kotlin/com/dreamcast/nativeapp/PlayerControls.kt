@@ -238,6 +238,9 @@ internal class PlayerControls(
     private var playbackSeekable = false
     private var dragging = false
     private var errorVisible = false
+    // No player yet: the buttons would do nothing and the menus would be half empty.
+    private var preparing = true
+    private var focusBeforePreparing: View? = null
     private var shown = true
     val visible: Boolean
         get() = shown
@@ -330,7 +333,9 @@ internal class PlayerControls(
             },
             LinearLayout.LayoutParams(dp(40), dp(40)),
         )
-        loading.addView(loadingText)
+        // A fixed room for the longest message: the box kept the spinner's width and cut it.
+        loadingText.gravity = Gravity.CENTER
+        loading.addView(loadingText, LinearLayout.LayoutParams(dp(200), -2))
         root.addView(loading, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         root.addView(preview, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         // A frame arriving later makes the preview taller; the panel may still be laying out.
@@ -553,12 +558,27 @@ internal class PlayerControls(
         // The buttons stay while buffering: hiding them after every seek dropped the focus.
     }
 
+    /** While a stream is being opened the buttons are hidden; the focused one gets focus back. */
+    fun setPreparing(value: Boolean) {
+        if (preparing == value) return
+        if (value) focusBeforePreparing = actions.findFocus()
+        preparing = value
+        updateActions()
+        if (!value && shown && !errorVisible)
+            focusBeforePreparing?.requestFocus() ?: run { if (!timeline.hasFocus()) toggle.requestFocus() }
+    }
+
+    // Invisible, not gone: the timeline above must not move.
+    private fun updateActions() {
+        actions.visibility = if (errorVisible || preparing) View.INVISIBLE else View.VISIBLE
+    }
+
     fun showError(text: String?) {
         errorVisible = text != null
         error.text = text.orEmpty()
         errorPanel.visibility = if (errorVisible) View.VISIBLE else View.GONE
         bottom.visibility = if (errorVisible) View.GONE else View.VISIBLE
-        actions.visibility = if (errorVisible) View.GONE else View.VISIBLE
+        updateActions()
         if (errorVisible) {
             showLoading(null)
             show(true)
