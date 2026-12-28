@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -84,64 +85,69 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
             onSuccess = { artwork.loaded(it.result.image) },
             onError = { artwork.failed() },
         )
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val colors = MaterialTheme.colorScheme
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    release.title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                if (release.originalTitle.isNotBlank())
-                    Text(release.originalTitle, color = colors.onSurface.copy(alpha = 0.7f))
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            // A focused description may take the whole column, less the focus margins.
+            val tallest = maxHeight - 12.dp
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (release.rating.isNotBlank())
-                    ExpressiveChip(
-                        "★ ${release.rating}",
-                        colors.primary.copy(alpha = 0.3f),
-                        strong = true,
+                val colors = MaterialTheme.colorScheme
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        release.title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
                     )
-                listOf(
-                        release.year.takeIf { it > 0 }?.toString().orEmpty(),
-                        release.type,
-                        release.season,
-                        release.studio,
-                        release.status,
-                    )
-                    .filter(String::isNotEmpty)
-                    .forEach { ExpressiveChip(it, colors.onSurface.copy(alpha = 0.14f)) }
-            }
-            if (release.genres.isNotBlank())
-                Text(release.genres, color = colors.primary, fontWeight = FontWeight.SemiBold)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Action("▶  Серии", primary = true, autofocus = true) {
-                    model.navigate(Route("episodes", release))
+                    if (release.originalTitle.isNotBlank())
+                        Text(release.originalTitle, color = colors.onSurface.copy(alpha = 0.7f))
                 }
-                Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
-                Action(if (subscribed) "Отписаться" else "Новые серии") {
-                    model.mutateLocal(
-                        UiSection.SUBSCRIPTIONS,
-                        after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
-                    ) {
-                        if (subscribed) remove("notifications.release.item.${release.id}")
-                        else subscribe(release, knownEpisodeCount(release))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (release.rating.isNotBlank())
+                        ExpressiveChip(
+                            "★ ${release.rating}",
+                            colors.primary.copy(alpha = 0.3f),
+                            strong = true,
+                        )
+                    listOf(
+                            release.year.takeIf { it > 0 }?.toString().orEmpty(),
+                            release.type,
+                            release.season,
+                            release.studio,
+                            release.status,
+                        )
+                        .filter(String::isNotEmpty)
+                        .forEach { ExpressiveChip(it, colors.onSurface.copy(alpha = 0.14f)) }
+                }
+                if (release.genres.isNotBlank())
+                    Text(release.genres, color = colors.primary, fontWeight = FontWeight.SemiBold)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Action("▶  Серии", primary = true, autofocus = true) {
+                        model.navigate(Route("episodes", release))
+                    }
+                    Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
+                    Action(if (subscribed) "Отписаться" else "Новые серии") {
+                        model.mutateLocal(
+                            UiSection.SUBSCRIPTIONS,
+                            after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
+                        ) {
+                            if (subscribed) remove("notifications.release.item.${release.id}")
+                            else subscribe(release, knownEpisodeCount(release))
+                        }
                     }
                 }
+                loaded.error?.let { ErrorState(it) { retry++ } }
+                // The list item has no description; skeleton lines until the page arrives.
+                if (loaded.loading && release.description.isBlank()) DescriptionSkeleton()
+                else
+                    Description(release.description.ifBlank { "Описание отсутствует" }, tallest)
             }
-            loaded.error?.let { ErrorState(it) { retry++ } }
-            // The list item has no description; skeleton lines until the page arrives.
-            if (loaded.loading && release.description.isBlank()) DescriptionSkeleton()
-            else Description(release.description.ifBlank { "Описание отсутствует" })
         }
     }
     if (bookmarkDialog)
@@ -159,12 +165,21 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
 }
 
 /**
- * The release description: five lines with an ellipsis, the whole text while it has focus, so a
- * long description never runs off the screen and Down from the buttons opens it.
+ * The release description: five lines with an ellipsis, the whole text while it has focus. Down from
+ * the buttons opens it; a text taller than [maxHeight] stays on screen and Up and Down scroll it.
  */
 @Composable
-private fun Description(text: String) {
+private fun Description(text: String, maxHeight: Dp) {
     var focused by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    val reveal = remember { BringIntoViewRequester() }
+    // The text grows after focus has arrived, so bring the grown block into view again.
+    LaunchedEffect(focused) {
+        if (focused) {
+            withFrameNanos {}
+            reveal.bringIntoView()
+        } else scroll.scrollTo(0)
+    }
     val shape = Expressive.ContainerShape
     Text(
         text,
@@ -173,8 +188,11 @@ private fun Description(text: String) {
         overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier.fillMaxWidth()
+                .bringIntoViewRequester(reveal)
+                .dpadScroll(scroll)
                 .onFocusChanged { focused = it.isFocused }
                 .focusable()
+                .heightIn(max = maxHeight)
                 .background(
                     if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                     else Color.Transparent,
@@ -185,6 +203,7 @@ private fun Description(text: String) {
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     Expressive.ContainerRadius,
                 )
+                .verticalScroll(scroll)
                 .padding(16.dp),
     )
 }
