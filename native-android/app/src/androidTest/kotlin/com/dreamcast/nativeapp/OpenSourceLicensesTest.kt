@@ -25,10 +25,10 @@ class OpenSourceLicensesTest {
             val text = app.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
             assertTrue("Missing full text for ${notice.title}: $asset", text.length > 500)
         }
-        assertTrue(licenses.any { it.title == "dav1d 1.5.1" })
+        assertTrue(licenses.any { it.title == "dav1d 1.6.0" })
         val bsd = app.assets.open("licenses/dav1d-BSD-2-Clause.txt")
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
-        assertTrue(bsd.contains("Copyright © 2018-2019, VideoLAN and dav1d authors"))
+        assertTrue(bsd.contains("Copyright © 2018-2025, VideoLAN and dav1d authors"))
         assertTrue(bsd.contains("Redistribution and use"))
         assertTrue(bsd.contains("THIS SOFTWARE IS PROVIDED"))
     }
@@ -43,7 +43,7 @@ class OpenSourceLicensesTest {
                 compose.onAllNodesWithText("Dream Cast TV")
                     .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
             }
-            val title = "dav1d 1.5.1"
+            val title = "dav1d 1.6.0"
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
             compose.onNodeWithText(title).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
             compose.waitForIdle()

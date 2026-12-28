@@ -2,6 +2,14 @@ package com.dreamcast.nativeapp
 
 import android.app.Application
 import android.content.Context
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.allowRgb565
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -15,27 +23,29 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import androidx.core.content.edit
 
-class DreamApplication : Application(), coil.ImageLoaderFactory {
+class DreamApplication : Application(), SingletonImageLoader.Factory {
     /**
-     * Posters load over the app's shared HTTP connections (SharedHttp). The poster CDN sends a
-     * one-year max-age, so Coil's default header handling already keeps them on disk.
+     * Posters load over the app's shared HTTP connections (SharedHttp). Coil keeps every
+     * downloaded poster on disk until evicted; the poster CDN allows that for a year.
      * Low-RAM TVs decode posters as RGB_565 (opaque JPEGs, half the memory) and keep a smaller
      * memory cache; the disk cache has a fixed budget instead of a share of free space.
      */
-    override fun newImageLoader(): coil.ImageLoader {
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
         val lowRam =
             getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
-        return coil.ImageLoader.Builder(this)
-            .okHttpClient { com.dreamcast.nativeapp.data.SharedHttp.base }
+        return ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { com.dreamcast.nativeapp.data.SharedHttp.base }))
+            }
             .allowRgb565(lowRam)
             .memoryCache {
-                coil.memory.MemoryCache.Builder(this)
-                    .maxSizePercent(if (lowRam) 0.15 else 0.25)
+                MemoryCache.Builder()
+                    .maxSizePercent(context, if (lowRam) 0.15 else 0.25)
                     .build()
             }
             .diskCache {
-                coil.disk.DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve(POSTER_DISK_CACHE_DIR))
                     .maxSizeBytes(POSTER_DISK_CACHE_BYTES)
                     .build()
             }
@@ -50,6 +60,8 @@ class DreamApplication : Application(), coil.ImageLoaderFactory {
     internal fun maintainCacheAfterFirstFrame() {
         if (maintenanceStarted.compareAndSet(false, true)) backgroundScope.launch {
             try {
+                // Coil 2's cache: Coil 3 cannot read its entries.
+                cacheDir.resolve("image_cache").deleteRecursively()
                 awaitStorageReady()
                 storage.maintainCache(force = true)
             } catch (cancel: CancellationException) {
@@ -132,6 +144,7 @@ private fun Context.removeVlcProgressFile() {
 
 /** Posters are ~50–150 KB each: room for a few thousand covers on small TV storage. */
 private const val POSTER_DISK_CACHE_BYTES = 192L * 1024 * 1024
+private const val POSTER_DISK_CACHE_DIR = "posters"
 
 object EpisodeScheduler {
     fun checkSoon(context: Context) {

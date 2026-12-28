@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button as TvButton
 import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.dreamcast.nativeapp.*
 import com.dreamcast.nativeapp.data.*
 
@@ -362,7 +362,7 @@ internal fun Poster(
                 release.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                onSuccess = { artwork.loaded(it.result.drawable) },
+                onSuccess = { artwork.loaded(it.result.image) },
                 onError = { artwork.failed() },
             )
             if (isNew)

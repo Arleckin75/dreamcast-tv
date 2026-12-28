@@ -1,4 +1,4 @@
-Source: https://github.com/androidx/media/tree/8c6678b657ede1e7883fc164ef73ed483c7796c3/libraries/decoder_av1
+Source: https://github.com/androidx/media/tree/c2ad13e8f34b72c4b4bf63bfa0af811e0f129e14/libraries/decoder_av1
 
 Original source-header notices follow. Some files/architectures may not be linked in this APK.
 

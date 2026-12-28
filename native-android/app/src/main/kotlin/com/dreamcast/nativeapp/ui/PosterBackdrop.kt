@@ -3,6 +3,7 @@ package com.dreamcast.nativeapp.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.content.res.Resources
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -19,10 +20,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
-import coil.imageLoader
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.Image
+import coil3.asDrawable
+import coil3.imageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -61,7 +65,11 @@ internal class PosterBackdropState {
 internal val LocalPosterBackdrop = staticCompositionLocalOf<PosterBackdropState?> { null }
 private val palettes = PosterPaletteCache()
 
-internal class PosterArtwork(private val url: String, private val backdrop: PosterBackdropState?) {
+internal class PosterArtwork(
+    private val url: String,
+    private val backdrop: PosterBackdropState?,
+    private val resources: Resources,
+) {
     private var drawable: Drawable? = null
     private var failed = false
 
@@ -69,7 +77,8 @@ internal class PosterArtwork(private val url: String, private val backdrop: Post
         backdrop?.select(url, drawable, failed)
     }
 
-    fun loaded(value: Drawable) {
+    fun loaded(image: Image) {
+        val value = image.asDrawable(resources)
         drawable = value
         failed = false
         backdrop?.loaded(url, value)
@@ -85,7 +94,8 @@ internal class PosterArtwork(private val url: String, private val backdrop: Post
 @Composable
 internal fun rememberPosterArtwork(url: String): PosterArtwork {
     val backdrop = LocalPosterBackdrop.current
-    return remember(url, backdrop) { PosterArtwork(url, backdrop) }
+    val resources = LocalContext.current.resources
+    return remember(url, backdrop, resources) { PosterArtwork(url, backdrop, resources) }
 }
 
 @Composable
@@ -164,7 +174,7 @@ private suspend fun loadPaletteSample(context: android.content.Context, url: Str
             .networkCachePolicy(CachePolicy.DISABLED)
             .memoryCachePolicy(CachePolicy.DISABLED)
             .build()
-    return (context.imageLoader.execute(request) as? SuccessResult)?.drawable
+    return (context.imageLoader.execute(request) as? SuccessResult)?.image?.asDrawable(context.resources)
 }
 
 private const val PALETTE_SAMPLE = 48

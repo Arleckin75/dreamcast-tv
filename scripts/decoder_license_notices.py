@@ -28,8 +28,8 @@ def decoder_licenses(project, media):
         software / 'cpu_features-APACHE-2.0.txt': (jni / 'cpu_features/LICENSE').read_text(encoding='utf-8'),
     }
     for name, directories, url in [
-        ('dav1d', ['src', 'include'], 'https://code.videolan.org/videolan/dav1d/-/tree/42b2b24fb8819f1ed3643aa9cf2a62f03868e3aa'),
-        ('cpu_features', ['src', 'include', 'ndk_compat'], 'https://github.com/google/cpu_features/tree/d3b2440fcfc25fe8e6d0d4a85f06d68e98312f5b'),
+        ('dav1d', ['src', 'include'], 'https://code.videolan.org/videolan/dav1d/-/tree/fea5342874fecce9020b0580073962b1e4999b15'),
+        ('cpu_features', ['src', 'include', 'ndk_compat'], 'https://github.com/google/cpu_features/tree/81d13c49649f0714dd41fb56bb246398b6584085'),
     ]:
         root = jni / name
         files = [p for directory in directories for p in (root / directory).rglob('*')
@@ -38,7 +38,7 @@ def decoder_licenses(project, media):
     wrapper = media / 'libraries/decoder_av1/src/main'
     files = list((wrapper / 'java').rglob('*.java')) + list((wrapper / 'jni').glob('*.cc')) + list((wrapper / 'jni').glob('*.h'))
     result[common / 'media3-NOTICES.txt'] = header_notices(
-        wrapper, files, 'https://github.com/androidx/media/tree/8c6678b657ede1e7883fc164ef73ed483c7796c3/libraries/decoder_av1'
+        wrapper, files, 'https://github.com/androidx/media/tree/c2ad13e8f34b72c4b4bf63bfa0af811e0f129e14/libraries/decoder_av1'
     )
     return {project / path: text for path, text in result.items()}
 

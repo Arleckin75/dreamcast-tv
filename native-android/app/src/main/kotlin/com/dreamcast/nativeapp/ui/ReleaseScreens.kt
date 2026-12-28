@@ -38,7 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.dreamcast.nativeapp.*
 import com.dreamcast.nativeapp.data.*
 import kotlinx.coroutines.launch
@@ -81,7 +81,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
             release.title,
             modifier = Modifier.width(210.dp).aspectRatio(0.7f).clip(Expressive.PosterShape),
             contentScale = ContentScale.Crop,
-            onSuccess = { artwork.loaded(it.result.drawable) },
+            onSuccess = { artwork.loaded(it.result.image) },
             onError = { artwork.failed() },
         )
         Column(
