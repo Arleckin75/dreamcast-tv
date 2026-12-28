@@ -128,8 +128,8 @@ class PlayerActivity : ComponentActivity() {
                     retryCount = 0
                     episode?.let { load(it.id, null, refresh = true) }
                 },
+                onPrevious = ::previousEpisode,
                 onNext = ::nextEpisode,
-                nextTitle = null,
                 onInteraction = ::reveal,
                 settingsItems = {
                     buildList {
@@ -244,7 +244,11 @@ class PlayerActivity : ComponentActivity() {
                         resumePosition = progress?.positionMs ?: 0
                     controls.title.text = release.title
                     controls.subtitle.text = found.title
-                    controls.setNextAvailable(episodes.getOrNull(found.ordinal) != null)
+                    // ordinal is 1-based: the neighbours are at ordinal - 2 and ordinal.
+                    controls.setEpisodesAvailable(
+                        previous = episodes.getOrNull(found.ordinal - 2) != null,
+                        next = episodes.getOrNull(found.ordinal) != null,
+                    )
                     val preference =
                         streamTypePreference
                             ?: app.storage.string("player.preferred_stream_technology")
@@ -533,12 +537,16 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun nextEpisode() {
+    private fun nextEpisode() = openNeighbour(1)
+
+    private fun previousEpisode() = openNeighbour(-1)
+
+    private fun openNeighbour(step: Int) {
         playbackJob?.cancel()
         playbackSerial++
         completionCountdown?.dismiss()
-        val next = episodes.getOrNull(episode?.ordinal ?: return) ?: return
-        startEpisode(next)
+        val target = episodes.getOrNull((episode?.ordinal ?: return) - 1 + step) ?: return
+        startEpisode(target)
     }
 
     private fun startEpisode(target: Episode, fromStart: Boolean = false) {
