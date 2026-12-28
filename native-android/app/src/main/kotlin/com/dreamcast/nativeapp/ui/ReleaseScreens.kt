@@ -34,7 +34,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,10 +88,15 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
             onError = { artwork.failed() },
         )
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-            // A focused description may take the whole column, less the focus margins.
-            val tallest = maxHeight - 12.dp
+            // What the buttons and a focused description may take: the whole column less the space
+            // above the buttons and the gap between them. Filling it leaves no cut row above.
+            val tallest = maxHeight - 20.dp
+            val page = rememberScrollState()
+            val scope = rememberCoroutineScope()
+            val buttonsAndText = remember { BringIntoViewRequester() }
+            var actionsHeight by remember { mutableIntStateOf(0) }
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().verticalScroll(page),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val colors = MaterialTheme.colorScheme
@@ -124,29 +131,45 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
                 }
                 if (release.genres.isNotBlank())
                     Text(release.genres, color = colors.primary, fontWeight = FontWeight.SemiBold)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                // Revealed as one block, so a long description never pushes the buttons off.
+                Column(
+                    Modifier.bringIntoViewRequester(buttonsAndText).padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Action("▶  Серии", primary = true, autofocus = true) {
-                        model.navigate(Route("episodes", release))
-                    }
-                    Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
-                    Action(if (subscribed) "Отписаться" else "Новые серии") {
-                        model.mutateLocal(
-                            UiSection.SUBSCRIPTIONS,
-                            after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
-                        ) {
-                            if (subscribed) remove("notifications.release.item.${release.id}")
-                            else subscribe(release, knownEpisodeCount(release))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier.onSizeChanged { actionsHeight = it.height }
+                                // Back on the buttons the title returns above them.
+                                .onFocusChanged {
+                                    if (it.hasFocus) scope.launch { page.animateScrollTo(0) }
+                                },
+                    ) {
+                        Action("▶  Серии", primary = true, autofocus = true) {
+                            model.navigate(Route("episodes", release))
+                        }
+                        Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
+                        Action(if (subscribed) "Отписаться" else "Новые серии") {
+                            model.mutateLocal(
+                                UiSection.SUBSCRIPTIONS,
+                                after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
+                            ) {
+                                if (subscribed) remove("notifications.release.item.${release.id}")
+                                else subscribe(release, knownEpisodeCount(release))
+                            }
                         }
                     }
+                    loaded.error?.let { ErrorState(it) { retry++ } }
+                    // The list item has no description; skeleton lines until the page arrives.
+                    if (loaded.loading && release.description.isBlank()) DescriptionSkeleton()
+                    else
+                        Description(
+                            release.description.ifBlank { "Описание отсутствует" },
+                            maxHeight = tallest - with(LocalDensity.current) { actionsHeight.toDp() },
+                            reveal = buttonsAndText,
+                        )
                 }
-                loaded.error?.let { ErrorState(it) { retry++ } }
-                // The list item has no description; skeleton lines until the page arrives.
-                if (loaded.loading && release.description.isBlank()) DescriptionSkeleton()
-                else
-                    Description(release.description.ifBlank { "Описание отсутствует" }, tallest)
             }
         }
     }
@@ -169,10 +192,9 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
  * the buttons opens it; a text taller than [maxHeight] stays on screen and Up and Down scroll it.
  */
 @Composable
-private fun Description(text: String, maxHeight: Dp) {
+private fun Description(text: String, maxHeight: Dp, reveal: BringIntoViewRequester) {
     var focused by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
-    val reveal = remember { BringIntoViewRequester() }
     // The text grows after focus has arrived, so bring the grown block into view again.
     LaunchedEffect(focused) {
         if (focused) {
@@ -188,7 +210,6 @@ private fun Description(text: String, maxHeight: Dp) {
         overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier.fillMaxWidth()
-                .bringIntoViewRequester(reveal)
                 .dpadScroll(scroll)
                 .onFocusChanged { focused = it.isFocused }
                 .focusable()
