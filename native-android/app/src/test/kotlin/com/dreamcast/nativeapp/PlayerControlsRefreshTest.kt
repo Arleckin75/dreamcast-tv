@@ -32,14 +32,24 @@ class PlayerControlsRefreshTest {
                 onToggle = {},
                 onSeek = {},
                 onRetry = {},
+                onPrevious = {},
                 onNext = {},
-                nextTitle = null,
                 onInteraction = {},
             )
         try {
             val label = ReflectionHelpers.getField<TextView>(controls, "positionLabel")
             val toggle = ReflectionHelpers.getField<View>(controls, "toggle")
             val timeline = ReflectionHelpers.getField<SeekBar>(controls, "timeline")
+            val previous = ReflectionHelpers.getField<View>(controls, "previous")
+            val next = ReflectionHelpers.getField<View>(controls, "next")
+            // A missing episode keeps its button, which the remote cannot reach.
+            controls.setEpisodesAvailable(previous = false, next = true)
+            assertEquals(View.VISIBLE, previous.visibility)
+            assertFalse(previous.isEnabled || previous.isFocusable)
+            assertTrue(next.isEnabled && next.isFocusable)
+            controls.setEpisodesAvailable(previous = true, next = false)
+            assertTrue(previous.isEnabled && previous.isFocusable)
+            assertFalse(next.isEnabled || next.isFocusable)
             controls.update(5000, 60000, true, true)
             assertEquals("00:05", label.text.toString())
             controls.hide(animate = false)

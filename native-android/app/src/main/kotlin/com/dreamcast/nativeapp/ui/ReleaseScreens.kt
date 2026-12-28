@@ -4,11 +4,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -34,13 +38,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.dreamcast.nativeapp.*
 import com.dreamcast.nativeapp.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -56,6 +64,10 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
     val artwork = rememberPosterArtwork(release.posterUrl)
     LaunchedEffect(artwork) { artwork.focus() }
     var bookmarkDialog by remember { mutableStateOf(false) }
+    var relatedDialog by remember { mutableStateOf(false) }
+    // Set while a related title is open, so Back returns to the line it was opened from.
+    var openedRelated by rememberSaveable { mutableStateOf(false) }
+    val related = loaded.value?.value?.related.orEmpty()
     val status = model.ui.bookmarksById[release.id]?.status
     val subscribed = release.id in model.ui.subscriptions
     if (loaded.value?.stale == true) Stale()
@@ -84,66 +96,109 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
             onSuccess = { artwork.loaded(it.result.image) },
             onError = { artwork.failed() },
         )
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val colors = MaterialTheme.colorScheme
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    release.title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                if (release.originalTitle.isNotBlank())
-                    Text(release.originalTitle, color = colors.onSurface.copy(alpha = 0.7f))
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            // What the buttons and a focused description may take: the whole column less the space
+            // above the buttons and the gap between them. Filling it leaves no cut row above.
+            val tallest = maxHeight - 20.dp
+            val page = rememberScrollState()
+            val scope = rememberCoroutineScope()
+            val buttonsAndText = remember { BringIntoViewRequester() }
+            var actionsHeight by remember { mutableIntStateOf(0) }
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(page),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (release.rating.isNotBlank())
-                    ExpressiveChip(
-                        "★ ${release.rating}",
-                        colors.primary.copy(alpha = 0.3f),
-                        strong = true,
+                val colors = MaterialTheme.colorScheme
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        release.title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
                     )
-                listOf(
-                        release.year.takeIf { it > 0 }?.toString().orEmpty(),
-                        release.type,
-                        release.season,
-                        release.studio,
-                        release.status,
-                    )
-                    .filter(String::isNotEmpty)
-                    .forEach { ExpressiveChip(it, colors.onSurface.copy(alpha = 0.14f)) }
-            }
-            if (release.genres.isNotBlank())
-                Text(release.genres, color = colors.primary, fontWeight = FontWeight.SemiBold)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Action("▶  Серии", primary = true, autofocus = true) {
-                    model.navigate(Route("episodes", release))
+                    if (release.originalTitle.isNotBlank())
+                        Text(release.originalTitle, color = colors.onSurface.copy(alpha = 0.7f))
                 }
-                Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
-                Action(if (subscribed) "Отписаться" else "Новые серии") {
-                    model.mutateLocal(
-                        UiSection.SUBSCRIPTIONS,
-                        after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (release.rating.isNotBlank())
+                        ExpressiveChip(
+                            "★ ${release.rating}",
+                            colors.primary.copy(alpha = 0.3f),
+                            strong = true,
+                        )
+                    listOf(
+                            release.year.takeIf { it > 0 }?.toString().orEmpty(),
+                            release.type,
+                            release.season,
+                            release.studio,
+                            release.status,
+                        )
+                        .filter(String::isNotEmpty)
+                        .forEach { ExpressiveChip(it, colors.onSurface.copy(alpha = 0.14f)) }
+                }
+                if (release.genres.isNotBlank())
+                    Text(release.genres, color = colors.primary, fontWeight = FontWeight.SemiBold)
+                // Revealed as one block, so a long description never pushes the buttons off.
+                Column(
+                    Modifier.bringIntoViewRequester(buttonsAndText).padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        Modifier.onSizeChanged { actionsHeight = it.height }
+                            // Back on the buttons the title returns above them.
+                            .onFocusChanged {
+                                if (it.hasFocus) scope.launch { page.animateScrollTo(0) }
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (subscribed) remove("notifications.release.item.${release.id}")
-                        else subscribe(release, knownEpisodeCount(release))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Action("▶  Серии", primary = true, autofocus = !openedRelated) {
+                                model.navigate(Route("episodes", release))
+                            }
+                            Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
+                            Action(if (subscribed) "Отписаться" else "Новые серии") {
+                                model.mutateLocal(
+                                    UiSection.SUBSCRIPTIONS,
+                                    after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
+                                ) {
+                                    if (subscribed) remove("notifications.release.item.${release.id}")
+                                    else subscribe(release, knownEpisodeCount(release))
+                                }
+                            }
+                        }
+                        if (related.isNotEmpty())
+                            RelatedLine(
+                                related.size,
+                                autofocus = openedRelated,
+                                onFocused = { openedRelated = false },
+                            ) {
+                                relatedDialog = true
+                            }
                     }
+                    loaded.error?.let { ErrorState(it) { retry++ } }
+                    // The list item has no description; skeleton lines until the page arrives.
+                    if (loaded.loading && release.description.isBlank()) DescriptionSkeleton()
+                    else
+                        Description(
+                            release.description.ifBlank { "Описание отсутствует" },
+                            maxHeight = tallest - with(LocalDensity.current) { actionsHeight.toDp() },
+                            reveal = buttonsAndText,
+                        )
                 }
             }
-            loaded.error?.let { ErrorState(it) { retry++ } }
-            // The list item has no description; skeleton lines until the page arrives.
-            if (loaded.loading && release.description.isBlank()) DescriptionSkeleton()
-            else Description(release.description.ifBlank { "Описание отсутствует" })
         }
     }
+    if (relatedDialog)
+        RelatedDialog(model, related, { relatedDialog = false }) {
+            relatedDialog = false
+            openedRelated = true
+            model.navigate(Route("detail", it))
+        }
     if (bookmarkDialog)
         ChoiceDialog(
             "Библиотека",
@@ -158,13 +213,106 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
         }
 }
 
+/** A line of text above the description, framed like it while focused; OK opens the list. */
+@Composable
+private fun RelatedLine(
+    count: Int,
+    autofocus: Boolean,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (autofocus) requester.requestFocus() }
+    Row(
+        Modifier.fillMaxWidth()
+            .focusRequester(requester)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .background(
+                if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                else Color.Transparent,
+                Expressive.ContainerShape,
+            )
+            .focusFrame(
+                focused,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                Expressive.ContainerRadius,
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Связанное аниме ($count)",
+            modifier = Modifier.weight(1f),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text("›", fontSize = 22.sp)
+    }
+}
+
+/** The other parts of the story as posters; each poster comes from that title's own page. */
+@Composable
+private fun RelatedDialog(
+    model: AppViewModel,
+    related: List<RelatedRelease>,
+    onDismiss: () -> Unit,
+    onPick: (Release) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Связанное аниме") },
+        text = {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(6.dp),
+            ) {
+                itemsIndexed(related, key = { _, item -> item.release.id }) { index, item ->
+                    // A page that fails to load leaves the card without a poster, still openable.
+                    val release by
+                        produceState(item.release, item.release.id) {
+                            try {
+                                value = model.repository.detail(item.release).value.release
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {}
+                        }
+                    Box(Modifier.width(140.dp)) {
+                        // The caption already ends with the year.
+                        Poster(release.copy(year = 0), restoreFocus = index == 0, caption = item.info) {
+                            onPick(release)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Action("Закрыть", onClick = onDismiss) },
+    )
+}
+
 /**
- * The release description: five lines with an ellipsis, the whole text while it has focus, so a
- * long description never runs off the screen and Down from the buttons opens it.
+ * The release description: five lines with an ellipsis, the whole text while it has focus. Down from
+ * the buttons opens it; a text taller than [maxHeight] stays on screen and Up and Down scroll it.
  */
 @Composable
-private fun Description(text: String) {
+private fun Description(text: String, maxHeight: Dp, reveal: BringIntoViewRequester) {
     var focused by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    // The text grows after focus has arrived, so bring the grown block into view again.
+    LaunchedEffect(focused) {
+        if (focused) {
+            withFrameNanos {}
+            reveal.bringIntoView()
+        } else scroll.scrollTo(0)
+    }
     val shape = Expressive.ContainerShape
     Text(
         text,
@@ -173,8 +321,10 @@ private fun Description(text: String) {
         overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier.fillMaxWidth()
+                .dpadScroll(scroll)
                 .onFocusChanged { focused = it.isFocused }
                 .focusable()
+                .heightIn(max = maxHeight)
                 .background(
                     if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                     else Color.Transparent,
@@ -185,6 +335,7 @@ private fun Description(text: String) {
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     Expressive.ContainerRadius,
                 )
+                .verticalScroll(scroll)
                 .padding(16.dp),
     )
 }

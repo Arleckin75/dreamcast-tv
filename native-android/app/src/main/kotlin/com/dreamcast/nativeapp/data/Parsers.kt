@@ -16,6 +16,7 @@ object SiteParser {
     private val CSS_URL = Regex("""url\(['"]?([^'")]+)""")
     private val LEADING_NUMBER = Regex("^\\s*(\\d+)")
     private val TOTAL_EPISODES = Regex("из\\s+(\\d+)")
+    private val RELATED_NUMBER = Regex("^\\s*#\\d+\\s*")
 
     fun options(source: String): CatalogOptions {
         val doc = Jsoup.parse(source)
@@ -94,8 +95,30 @@ object SiteParser {
                         ) ?: ""
                     },
             )
-        return Detail(release, payload, absoluteUrl(script)!!)
+        return Detail(release, payload, absoluteUrl(script)!!, related(doc, seed.id))
     }
+
+    /** The "Связанное аниме" list: links to the other parts, without the current one. */
+    private fun related(doc: Element, currentId: Int): List<RelatedRelease> =
+        doc.select("ul.seasons li")
+            .mapNotNull { item ->
+                val link = item.selectFirst("a[href*=/home/release/]") ?: return@mapNotNull null
+                val id =
+                    RELEASE_ID.find(link.attr("href"))?.groupValues?.get(1)?.toIntOrNull()
+                        ?: return@mapNotNull null
+                val address =
+                    runCatching { absoluteUrl(link.attr("href")) }
+                        .getOrNull()
+                        ?.takeIf { id != currentId && it.startsWith("$BASE_URL/") }
+                        ?: return@mapNotNull null
+                val names = link.text().split(" / ", limit = 2).map(String::trim)
+                val info = item.ownText().replaceFirst(RELATED_NUMBER, "").trim()
+                RelatedRelease(
+                    Release(id, names.first(), names.getOrNull(1).orEmpty(), address),
+                    info,
+                )
+            }
+            .distinctBy { it.release.id }
 
     fun schedule(source: String): List<ScheduleDay> {
         val doc = Jsoup.parse(source)

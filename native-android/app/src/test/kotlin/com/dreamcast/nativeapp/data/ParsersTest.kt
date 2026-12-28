@@ -9,6 +9,27 @@ import org.junit.Test
 
 class ParsersTest {
     @Test
+    fun detailListsTheRelatedTitles() {
+        val page =
+            """
+            <h3>Мстители / Avengers</h3>
+            <script src="/js/playerjs.js"></script>
+            <script>new Playerjs("#2abc")</script>
+            <div id="seasons"><ul class="seasons">
+              <li>#1 <span><a href="/home/release/140-one"><b>Первая часть / Part One</b></a></span> TV (13 эп.), 2023</li>
+              <li>#2 <span><a href="/home/release/606-self"><b>Эта же</b></a></span> TV</li>
+              <li>#3 <span><a href="https://elsewhere.example/home/release/7-x"><b>Чужая</b></a></span></li>
+            </ul></div>
+            """
+        val related = SiteParser.detail(page, Release(606, "Мстители")).related
+        assertEquals(listOf(140), related.map { it.release.id })
+        assertEquals("Первая часть", related[0].release.title)
+        assertEquals("Part One", related[0].release.originalTitle)
+        assertEquals("https://dreamerscast.com/home/release/140-one", related[0].release.url)
+        assertEquals("TV (13 эп.), 2023", related[0].info)
+    }
+
+    @Test
     fun `decodes peppered hash one key configuration`() {
         val value = "{\"bk0\":\"alpha\"}"
         val alphabet = "ABCDEFGHIJKLMabcdefghijklmNOPQRSTUVWXYZnopqrstuvwxyz"

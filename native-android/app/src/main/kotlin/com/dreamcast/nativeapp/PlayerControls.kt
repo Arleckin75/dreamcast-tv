@@ -11,6 +11,7 @@ import android.view.*
 import android.view.animation.OvershootInterpolator
 import android.widget.*
 import androidx.core.graphics.withRotation
+import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
 import androidx.core.view.isGone
 import androidx.core.graphics.drawable.toDrawable
@@ -24,8 +25,8 @@ internal class PlayerControls(
     onToggle: () -> Unit,
     private val onSeek: (Long) -> Unit,
     onRetry: () -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
-    nextTitle: String?,
     private val onInteraction: () -> Unit,
     private val settingsItems: () -> List<Pair<String, () -> Unit>> = { emptyList() },
     onCaptions: (() -> Unit)? = null,
@@ -79,10 +80,8 @@ internal class PlayerControls(
     private val toggle = transport("pause", "Пауза", onToggle)
     private val rewind = transport("rewind", "Назад на 10 секунд") { onSeek(-10_000) }
     private val forward = transport("forward", "Вперёд на 10 секунд") { onSeek(10_000) }
-    private val next =
-        transport("next", "Следующая серия", onNext).apply {
-            visibility = if (nextTitle == null) View.GONE else View.VISIBLE
-        }
+    private val previous = transport("previous", "Предыдущая серия", onPrevious)
+    private val next = transport("next", "Следующая серия", onNext)
     private val settings = transport("settings", "Настройки воспроизведения") { showSettings() }
     private val captions = onCaptions?.let { transport("captions", "Звук и субтитры", it) }
     private val positionLabel = label(13f)
@@ -285,22 +284,15 @@ internal class PlayerControls(
         val transport =
             LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
+                addView(previous)
                 addView(rewind)
                 addView(toggle)
                 addView(forward)
                 addView(next)
             }
-        // Equal outer margins keep the visible icon group centered, including
-        // when the last episode has no next button.
-        rewind.layoutParams =
-            (rewind.layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(5) }
-        forward.layoutParams =
-            (forward.layoutParams as LinearLayout.LayoutParams).apply { marginEnd = dp(5) }
+        // No margin after the last button keeps the group centred.
         next.layoutParams =
-            (next.layoutParams as LinearLayout.LayoutParams).apply {
-                marginStart = dp(5)
-                marginEnd = dp(5)
-            }
+            (next.layoutParams as LinearLayout.LayoutParams).apply { marginEnd = 0 }
         actions.addView(transport, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
         val options =
             LinearLayout(context).apply {
@@ -370,7 +362,7 @@ internal class PlayerControls(
                 }
             }
         )
-        listOf(rewind, toggle, forward, next, settings, captions).filterNotNull().forEach {
+        listOf(previous, rewind, toggle, forward, next, settings, captions).filterNotNull().forEach {
             it.nextFocusUpId = timeline.id
         }
         timeline.nextFocusDownId = toggle.id
@@ -379,13 +371,19 @@ internal class PlayerControls(
         toggle.nextFocusRightId = forward.id
         rewind.nextFocusRightId = toggle.id
         forward.nextFocusLeftId = toggle.id
+        setEpisodesAvailable(previous = false, next = false)
         showError(null)
         root.isFocusableInTouchMode = true
         root.requestFocus()
     }
 
-    fun setNextAvailable(available: Boolean) {
-        next.visibility = if (available) View.VISIBLE else View.GONE
+    /** A missing episode leaves its button in place, dimmed and skipped by the remote. */
+    fun setEpisodesAvailable(previous: Boolean, next: Boolean) {
+        for ((button, available) in listOf(this.previous to previous, this.next to next)) {
+            button.isEnabled = available
+            button.isFocusable = available
+            button.alpha = if (available) 1f else 0.35f
+        }
     }
 
     fun showSeekFeedback(delta: Long) {
@@ -564,8 +562,9 @@ internal class PlayerControls(
         if (value) focusBeforePreparing = actions.findFocus()
         preparing = value
         updateActions()
-        if (!value && shown && !errorVisible)
-            focusBeforePreparing?.requestFocus() ?: run { if (!timeline.hasFocus()) toggle.requestFocus() }
+        // The focused button may have become unavailable with the new episode.
+        if (!value && shown && !errorVisible && focusBeforePreparing?.requestFocus() != true)
+            if (!timeline.hasFocus()) toggle.requestFocus()
     }
 
     // Invisible, not gone: the timeline above must not move.
@@ -800,6 +799,12 @@ private class TransportButton(context: Context, var kind: String) : View(context
                     canvas.drawPath(playPath, paint)
                     if (kind == "next") canvas.drawRect(12f, -12f, 16f, 12f, paint)
                 }
+                // The mirror image of "next".
+                "previous" ->
+                    canvas.withScale(-1f, 1f) {
+                        drawPath(playPath, paint)
+                        drawRect(12f, -12f, 16f, 12f, paint)
+                    }
                 "rewind",
                 "forward" -> {
                     paint.style = Paint.Style.STROKE

@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -112,9 +113,7 @@ internal fun AboutAction(
 @Composable
 internal fun AboutDocument(text: String, autofocus: Boolean = true) {
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
     val requester = remember { FocusRequester() }
-    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.roundToPx() }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (autofocus) requester.requestFocus() }
     Text(
@@ -132,31 +131,40 @@ internal fun AboutDocument(text: String, autofocus: Boolean = true) {
                 )
                 .verticalScroll(scroll)
                 .focusRequester(requester)
-                .onPreviewKeyEvent { event ->
-                    val direction =
-                        when (event.key) {
-                            Key.DirectionUp -> -1
-                            Key.DirectionDown -> 1
-                            else -> 0
-                        }
-                    // At either end the key moves focus on, to the buttons of a dialog.
-                    val atEnd =
-                        if (direction < 0) scroll.value == 0 else scroll.value == scroll.maxValue
-                    if (direction == 0 || atEnd) false
-                    else {
-                        if (event.type == KeyEventType.KeyDown)
-                            scope.launch {
-                                scroll.animateScrollTo(
-                                    (scroll.value + direction * step).coerceIn(0, scroll.maxValue)
-                                )
-                            }
-                        true
-                    }
-                }
+                .dpadScroll(scroll)
                 .onFocusChanged { focused = it.isFocused }
                 .focusable()
                 .padding(14.dp),
     )
+}
+
+/**
+ * Up and Down scroll a focused long text. At either end the key is left alone, so focus moves on:
+ * to the buttons of a dialog or back above a release description.
+ */
+@Composable
+internal fun Modifier.dpadScroll(scroll: ScrollState): Modifier {
+    val scope = rememberCoroutineScope()
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.roundToPx() }
+    return onPreviewKeyEvent { event ->
+        val direction =
+            when (event.key) {
+                Key.DirectionUp -> -1
+                Key.DirectionDown -> 1
+                else -> 0
+            }
+        val atEnd = if (direction < 0) scroll.value == 0 else scroll.value == scroll.maxValue
+        if (direction == 0 || atEnd) false
+        else {
+            if (event.type == KeyEventType.KeyDown)
+                scope.launch {
+                    scroll.animateScrollTo(
+                        (scroll.value + direction * step).coerceIn(0, scroll.maxValue)
+                    )
+                }
+            true
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
