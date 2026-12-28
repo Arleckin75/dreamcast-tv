@@ -9,7 +9,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.dreamcast.nativeapp.*
 import com.dreamcast.nativeapp.data.*
@@ -259,7 +259,10 @@ private fun RelatedLine(
     }
 }
 
-/** The other parts of the story as posters; each poster comes from that title's own page. */
+/**
+ * The other parts of the story as a list: the full names tell the seasons apart. The window keeps
+ * one width however many there are.
+ */
 @Composable
 private fun RelatedDialog(
     model: AppViewModel,
@@ -269,14 +272,18 @@ private fun RelatedDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.width(720.dp),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text("Связанное аниме") },
         text = {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(6.dp),
+            FadingLazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 330.dp),
+                contentPadding = PaddingValues(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(related, key = { _, item -> item.release.id }) { index, item ->
-                    // A page that fails to load leaves the card without a poster, still openable.
+                    // Each poster comes from that title's own page; a page that fails to load
+                    // leaves the row without one, still openable.
                     val release by
                         produceState(item.release, item.release.id) {
                             try {
@@ -285,17 +292,53 @@ private fun RelatedDialog(
                                 throw cancelled
                             } catch (_: Exception) {}
                         }
-                    Box(Modifier.width(140.dp)) {
-                        // The caption already ends with the year.
-                        Poster(release.copy(year = 0), restoreFocus = index == 0, caption = item.info) {
-                            onPick(release)
-                        }
-                    }
+                    RelatedRow(release, item.info, autofocus = index == 0) { onPick(release) }
                 }
             }
         },
         confirmButton = { Action("Закрыть", onClick = onDismiss) },
     )
+}
+
+@Composable
+private fun RelatedRow(release: Release, info: String, autofocus: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (autofocus) requester.requestFocus() }
+    Row(
+        Modifier.fillMaxWidth()
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .background(
+                MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.14f else 0.05f),
+                Expressive.ContainerShape,
+            )
+            .focusFrame(
+                focused,
+                MaterialTheme.colorScheme.onSurface,
+                Expressive.ContainerRadius,
+            )
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            release.posterUrl,
+            null,
+            modifier = Modifier.width(60.dp).aspectRatio(0.7f).clip(Expressive.CoverShape),
+            contentScale = ContentScale.Crop,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(release.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (info.isNotBlank())
+                Text(info, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        }
+    }
 }
 
 /**
