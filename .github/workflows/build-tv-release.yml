@@ -25,7 +25,7 @@ jobs:
     steps:
       - name: Require main
         run: test "$GITHUB_REF" = 'refs/heads/main'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0 # the release number follows the latest vX.Y.Z tag
@@ -71,19 +71,22 @@ jobs:
       VERSION_CODE: ${{ needs.verify.outputs.code }}
     steps:
       - name: Checkout exact approved main revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # The default 'enhanced' cache is proprietary and needs Gradle's Terms of Use.
+          cache-provider: basic
       - name: Install compile SDK
         run: sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Install pinned Android NDK
@@ -188,7 +191,7 @@ jobs:
             --player 'unified'
       - name: Upload Release audit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dreamcast-tv-v${{ needs.verify.outputs.version }}-unified-release-audit
           path: |
@@ -200,7 +203,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - name: Upload signed Release APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dreamcast-tv-v${{ needs.verify.outputs.version }}-unified-signed-release
           path: |
@@ -226,12 +229,12 @@ jobs:
       VERSION_CODE: ${{ needs.verify.outputs.code }}
     steps:
       - name: Checkout release notes from the selected revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Download verified signed Release APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: dreamcast-tv-v${{ needs.verify.outputs.version }}-unified-signed-release
           path: dist
