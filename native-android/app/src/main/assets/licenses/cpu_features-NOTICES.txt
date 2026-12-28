@@ -1,4 +1,4 @@
-Source: https://github.com/google/cpu_features/tree/d3b2440fcfc25fe8e6d0d4a85f06d68e98312f5b
+Source: https://github.com/google/cpu_features/tree/81d13c49649f0714dd41fb56bb246398b6584085
 
 Original source-header notices follow. Some files/architectures may not be linked in this APK.
 

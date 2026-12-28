@@ -46,10 +46,39 @@ class AppUpdatesTest {
     }
 
     @Test
-    fun `notes are shortened for the dialog`() {
-        val notes = (1..20).joinToString("\n\n") { "Строка $it" }
-        val short = shortNotes(notes, maxLines = 3)
-        assertEquals("Строка 1\nСтрока 2\nСтрока 3\n…", short)
+    fun `notes lose markdown and joined lines, keeping only what changed`() {
+        val notes =
+            """
+            # Title v1
+
+            Introduction
+            on two lines.
+
+            ## Плеер
+
+            - **Кнопки.** Остаются
+              на экране, `1.1.0`.
+            - [Ссылка](https://example.test) открывается.
+
+            ## Установка и совместимость
+
+            Файл выпуска.
+
+            ## Проверки
+
+            Тесты.
+            """
+                .trimIndent()
+        assertEquals(
+            "Плеер\n• Кнопки. Остаются на экране, 1.1.0.\n• Ссылка открывается.",
+            readableNotes(notes),
+        )
+    }
+
+    @Test
+    fun `notes without sections keep their lines`() {
+        val notes = "Новое:\n• Первое\n• Второе\nДанные сохраняются."
+        assertEquals(notes, readableNotes(notes))
     }
 
     companion object {

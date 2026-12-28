@@ -5,7 +5,7 @@
 Неофициальный клиент Dream Cast для **Android TV и Google TV**: каталог аниме,
 библиотека и просмотр серий с управлением пультом.
 
-Последний выпуск — **v1.1.0**, исходники на Kotlin и
+Последний выпуск — **v1.1.1**, исходники на Kotlin и
 Jetpack Compose / TV Material. Приложение и его сборка работают без Flutter.
 Старые Dart/Flutter-исходники удалены; проект сборки находится в `native-android/`.
 Минимальная версия Android — **9 (API 28)**; до v1.0.6 включительно — 6.0 (API 23).
@@ -18,6 +18,16 @@ Jetpack Compose / TV Material. Приложение и его сборка ра�
 
 Чтение старых настроек Flutter удалено. Если ранее вы обновились поверх старой
 версии без удаления данных, также выполните чистую установку.
+
+## Что нового в v1.1.1
+
+- Окно обновления читается: без значков разметки и разорванных строк, длинный
+  текст прокручивается пультом, кнопка «Пропустить версию» помещается целиком.
+- Обновлены программный декодер AV1 (dav1d 1.6.0: исправлены редкие зависания
+  и падения, меньше расход памяти), плеер Media3 1.11.2 и загрузка обложек
+  (Coil 3). После обновления обложки один раз загрузятся заново.
+
+Подробности — в [заметках к v1.1.1](docs/release-notes/RELEASE_NOTES_v1.1.1.md).
 
 ## Что нового в v1.1.0
 
@@ -419,9 +429,9 @@ Kotlin-версия развиваются в [Arleckin75/dreamcast-tv](https://
 
 | Компонент | Где используется | Лицензия и уведомления |
 | --- | --- | --- |
-| Media3 / ExoPlayer 1.11.1 | Единый APK | [Apache-2.0](assets/licenses/media3-APACHE-2.0.txt), [уведомления](assets/licenses/media3-NOTICES.txt) |
-| dav1d 1.5.1 | Программное AV1 в едином APK | [BSD-2-Clause](native-android/app/src/main/assets/licenses/dav1d-BSD-2-Clause.txt), [авторские уведомления](native-android/app/src/main/assets/licenses/dav1d-NOTICES.txt) |
-| cpu_features 0.10.1 | JNI dav1d | [Apache-2.0 и сохранённые BSD-уведомления](native-android/app/src/main/assets/licenses/cpu_features-APACHE-2.0.txt), [авторство](native-android/app/src/main/assets/licenses/cpu_features-NOTICES.txt) |
+| Media3 / ExoPlayer 1.11.2 | Единый APK | [Apache-2.0](assets/licenses/media3-APACHE-2.0.txt), [уведомления](assets/licenses/media3-NOTICES.txt) |
+| dav1d 1.6.0 | Программное AV1 в едином APK | [BSD-2-Clause](native-android/app/src/main/assets/licenses/dav1d-BSD-2-Clause.txt), [авторские уведомления](native-android/app/src/main/assets/licenses/dav1d-NOTICES.txt) |
+| cpu_features 0.11.0 | JNI dav1d | [Apache-2.0 и сохранённые BSD-уведомления](native-android/app/src/main/assets/licenses/cpu_features-APACHE-2.0.txt), [авторство](native-android/app/src/main/assets/licenses/cpu_features-NOTICES.txt) |
 | LLVM / Android NDK runtime | Статическая линковка JNI | [Уведомления NDK 28.2.13676358](native-android/app/src/main/assets/licenses/ndk-LLVM-NOTICE.txt), включая libc++ / libc++abi и LLVM exceptions |
 
 При распространении dav1d в составе APK сохраняются copyright, условия BSD

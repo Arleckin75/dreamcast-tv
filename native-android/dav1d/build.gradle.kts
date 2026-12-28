@@ -40,9 +40,9 @@ android {
 tasks.named("preBuild") { dependsOn(verifyDav1d) }
 
 dependencies {
-    implementation("androidx.annotation:annotation:1.9.1")
-    api("androidx.media3:media3-decoder:1.11.1")
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.annotation:annotation:1.11.0")
+    api("androidx.media3:media3-decoder:1.11.2")
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
     compileOnly("org.jetbrains.kotlin:kotlin-annotations-jvm:2.2.20")
     compileOnly("com.google.errorprone:error_prone_annotations:2.36.0")
 }

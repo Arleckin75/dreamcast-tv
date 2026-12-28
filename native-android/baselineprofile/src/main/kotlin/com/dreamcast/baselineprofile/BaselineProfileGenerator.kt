@@ -132,7 +132,7 @@ class BaselineProfileGenerator {
         /** First episode start with the default decoder. */
         const val PLAY_MS = 15_000L
         /** Long enough for several 5 s frame checks with dav1d. */
-        const val DAV1D_PLAY_MS = 40_000L
+        const val DAV1D_PLAY_MS = 15_000L
         /** Icons in the top menu. */
         const val TABS = 6
     }

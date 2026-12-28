@@ -110,13 +110,13 @@ internal fun AboutAction(
 
 /** Read-only documents retain focus and scroll with the D-pad, including long GPL text. */
 @Composable
-private fun AboutDocument(text: String) {
+internal fun AboutDocument(text: String, autofocus: Boolean = true) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val requester = remember { FocusRequester() }
     val step = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.roundToPx() }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { requester.requestFocus() }
+    LaunchedEffect(Unit) { if (autofocus) requester.requestFocus() }
     Text(
         text,
         fontSize = 14.sp,
@@ -139,7 +139,10 @@ private fun AboutDocument(text: String) {
                             Key.DirectionDown -> 1
                             else -> 0
                         }
-                    if (direction == 0) false
+                    // At either end the key moves focus on, to the buttons of a dialog.
+                    val atEnd =
+                        if (direction < 0) scroll.value == 0 else scroll.value == scroll.maxValue
+                    if (direction == 0 || atEnd) false
                     else {
                         if (event.type == KeyEventType.KeyDown)
                             scope.launch {
