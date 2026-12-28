@@ -25,6 +25,8 @@ ARMv7 и ARM64, минимальная версия Android — 9 (API 28).
 - cpu_features 0.11.0, AGP 9.5.3, Gradle 9.9.4, Compose BOM 2026.12.00,
   activity 1.13.1, core-ktx 1.20.0, annotation 1.11.0, Guava 33.8.0 и
   тестовые библиотеки.
+- Baseline Profile переснят на Google TV Streamer: в нём код Coil 3 и новых
+  версий библиотек.
 
 ## Проверки
 
