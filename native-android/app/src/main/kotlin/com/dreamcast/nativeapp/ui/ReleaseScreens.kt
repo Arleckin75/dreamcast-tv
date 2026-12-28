@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
@@ -66,6 +67,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
     var bookmarkDialog by remember { mutableStateOf(false) }
     var relatedDialog by remember { mutableStateOf(false) }
     // Set while a related title is open, so Back returns to the line it was opened from.
+    val series = remember { FocusRequester() }
     var openedRelated by rememberSaveable { mutableStateOf(false) }
     val related = loaded.value?.value?.related.orEmpty()
     val status = model.ui.bookmarksById[release.id]?.status
@@ -157,7 +159,12 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Action("▶  Серии", primary = true, autofocus = !openedRelated) {
+                            Action(
+                                "▶  Серии",
+                                modifier = Modifier.focusRequester(series),
+                                primary = true,
+                                autofocus = !openedRelated,
+                            ) {
                                 model.navigate(Route("episodes", release))
                             }
                             Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
@@ -174,6 +181,8 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
                         if (related.isNotEmpty())
                             RelatedLine(
                                 related.size,
+                                // The line spans all the buttons: without this "up" goes to the middle one.
+                                up = series,
                                 autofocus = openedRelated,
                                 onFocused = { openedRelated = false },
                             ) {
@@ -217,6 +226,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
 @Composable
 private fun RelatedLine(
     count: Int,
+    up: FocusRequester,
     autofocus: Boolean,
     onFocused: () -> Unit,
     onClick: () -> Unit,
@@ -227,6 +237,7 @@ private fun RelatedLine(
     Row(
         Modifier.fillMaxWidth()
             .focusRequester(requester)
+            .focusProperties { this.up = up }
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
