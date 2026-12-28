@@ -65,6 +65,8 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
     LaunchedEffect(artwork) { artwork.focus() }
     var bookmarkDialog by remember { mutableStateOf(false) }
     var relatedDialog by remember { mutableStateOf(false) }
+    // Set while a related title is open, so Back returns to the line it was opened from.
+    var openedRelated by rememberSaveable { mutableStateOf(false) }
     val related = loaded.value?.value?.related.orEmpty()
     val status = model.ui.bookmarksById[release.id]?.status
     val subscribed = release.id in model.ui.subscriptions
@@ -155,7 +157,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Action("▶  Серии", primary = true, autofocus = true) {
+                            Action("▶  Серии", primary = true, autofocus = !openedRelated) {
                                 model.navigate(Route("episodes", release))
                             }
                             Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
@@ -170,7 +172,13 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
                             }
                         }
                         if (related.isNotEmpty())
-                            RelatedLine(related.size) { relatedDialog = true }
+                            RelatedLine(
+                                related.size,
+                                autofocus = openedRelated,
+                                onFocused = { openedRelated = false },
+                            ) {
+                                relatedDialog = true
+                            }
                     }
                     loaded.error?.let { ErrorState(it) { retry++ } }
                     // The list item has no description; skeleton lines until the page arrives.
@@ -188,6 +196,7 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
     if (relatedDialog)
         RelatedDialog(model, related, { relatedDialog = false }) {
             relatedDialog = false
+            openedRelated = true
             model.navigate(Route("detail", it))
         }
     if (bookmarkDialog)
@@ -206,11 +215,22 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
 
 /** A line of text above the description, framed like it while focused; OK opens the list. */
 @Composable
-private fun RelatedLine(count: Int, onClick: () -> Unit) {
+private fun RelatedLine(
+    count: Int,
+    autofocus: Boolean,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (autofocus) requester.requestFocus() }
     Row(
         Modifier.fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
+            .focusRequester(requester)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
