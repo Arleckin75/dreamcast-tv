@@ -119,7 +119,15 @@ data class ReleasePage(
     val stale: Boolean = false,
 )
 
-data class Detail(val release: Release, val payload: String, val scriptUrl: String)
+data class Detail(
+    val release: Release,
+    val payload: String,
+    val scriptUrl: String,
+    val related: List<RelatedRelease> = emptyList(),
+)
+
+/** Another part of the same story, as the title page lists it; [info] reads "TV (13 эп.), 2023". */
+data class RelatedRelease(val release: Release, val info: String)
 
 data class Episode(
     val id: String,

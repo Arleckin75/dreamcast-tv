@@ -4,11 +4,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.dreamcast.nativeapp.*
 import com.dreamcast.nativeapp.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -59,6 +64,8 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
     val artwork = rememberPosterArtwork(release.posterUrl)
     LaunchedEffect(artwork) { artwork.focus() }
     var bookmarkDialog by remember { mutableStateOf(false) }
+    var relatedDialog by remember { mutableStateOf(false) }
+    val related = loaded.value?.value?.related.orEmpty()
     val status = model.ui.bookmarksById[release.id]?.status
     val subscribed = release.id in model.ui.subscriptions
     if (loaded.value?.stale == true) Stale()
@@ -136,29 +143,34 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
                     Modifier.bringIntoViewRequester(buttonsAndText).padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.onSizeChanged { actionsHeight = it.height }
-                                // Back on the buttons the title returns above them.
-                                .onFocusChanged {
-                                    if (it.hasFocus) scope.launch { page.animateScrollTo(0) }
-                                },
+                    Column(
+                        Modifier.onSizeChanged { actionsHeight = it.height }
+                            // Back on the buttons the title returns above them.
+                            .onFocusChanged {
+                                if (it.hasFocus) scope.launch { page.animateScrollTo(0) }
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Action("▶  Серии", primary = true, autofocus = true) {
-                            model.navigate(Route("episodes", release))
-                        }
-                        Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
-                        Action(if (subscribed) "Отписаться" else "Новые серии") {
-                            model.mutateLocal(
-                                UiSection.SUBSCRIPTIONS,
-                                after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
-                            ) {
-                                if (subscribed) remove("notifications.release.item.${release.id}")
-                                else subscribe(release, knownEpisodeCount(release))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Action("▶  Серии", primary = true, autofocus = true) {
+                                model.navigate(Route("episodes", release))
+                            }
+                            Action(status?.label ?: "В библиотеку") { bookmarkDialog = true }
+                            Action(if (subscribed) "Отписаться" else "Новые серии") {
+                                model.mutateLocal(
+                                    UiSection.SUBSCRIPTIONS,
+                                    after = { if (!subscribed) EpisodeScheduler.checkSoon(context) },
+                                ) {
+                                    if (subscribed) remove("notifications.release.item.${release.id}")
+                                    else subscribe(release, knownEpisodeCount(release))
+                                }
                             }
                         }
+                        if (related.isNotEmpty())
+                            RelatedLine(related.size) { relatedDialog = true }
                     }
                     loaded.error?.let { ErrorState(it) { retry++ } }
                     // The list item has no description; skeleton lines until the page arrives.
@@ -173,6 +185,11 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
             }
         }
     }
+    if (relatedDialog)
+        RelatedDialog(model, related, { relatedDialog = false }) {
+            relatedDialog = false
+            model.navigate(Route("detail", it))
+        }
     if (bookmarkDialog)
         ChoiceDialog(
             "Библиотека",
@@ -185,6 +202,80 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
             }
             bookmarkDialog = false
         }
+}
+
+/** A line of text above the description, framed like it while focused; OK opens the list. */
+@Composable
+private fun RelatedLine(count: Int, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .background(
+                if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                else Color.Transparent,
+                Expressive.ContainerShape,
+            )
+            .focusFrame(
+                focused,
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                Expressive.ContainerRadius,
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Связанное аниме ($count)",
+            modifier = Modifier.weight(1f),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text("›", fontSize = 22.sp)
+    }
+}
+
+/** The other parts of the story as posters; each poster comes from that title's own page. */
+@Composable
+private fun RelatedDialog(
+    model: AppViewModel,
+    related: List<RelatedRelease>,
+    onDismiss: () -> Unit,
+    onPick: (Release) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Связанное аниме") },
+        text = {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(6.dp),
+            ) {
+                itemsIndexed(related, key = { _, item -> item.release.id }) { index, item ->
+                    // A page that fails to load leaves the card without a poster, still openable.
+                    val release by
+                        produceState(item.release, item.release.id) {
+                            try {
+                                value = model.repository.detail(item.release).value.release
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {}
+                        }
+                    Box(Modifier.width(140.dp)) {
+                        // The caption already ends with the year.
+                        Poster(release.copy(year = 0), restoreFocus = index == 0, caption = item.info) {
+                            onPick(release)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Action("Закрыть", onClick = onDismiss) },
+    )
 }
 
 /**
