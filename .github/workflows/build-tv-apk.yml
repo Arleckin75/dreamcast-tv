@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Require develop
         run: test "$GITHUB_REF" = 'refs/heads/develop'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check packaging scripts
@@ -34,19 +34,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0 # builds are named after the latest vX.Y.Z tag, e.g. 0.9.5-dev
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           # The default includes the retired SDK package "tools".
           packages: platform-tools
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # The default 'enhanced' cache is proprietary and needs Gradle's Terms of Use.
+          cache-provider: basic
       - name: Install compile SDK
         run: sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Install pinned Android NDK
@@ -65,7 +68,7 @@ jobs:
       - name: Record APK checksum
         working-directory: native-android/app/build/outputs/apk/debug
         run: sha256sum app-debug.apk > app-debug.apk.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dreamcast-tv-unified-debug
           path: |
@@ -87,7 +90,7 @@ jobs:
       - name: Record Release APK checksum
         working-directory: native-android/app/build/outputs/apk/release
         run: sha256sum app-release.apk > app-release.apk.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dreamcast-tv-unified-release-debugsigned
           path: |
@@ -95,7 +98,7 @@ jobs:
             native-android/app/build/outputs/apk/release/*.sha256
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dreamcast-tv-unified-develop-reports
