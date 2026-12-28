@@ -66,8 +66,8 @@ internal fun ReleaseDetail(model: AppViewModel, seed: Release) {
     LaunchedEffect(artwork) { artwork.focus() }
     var bookmarkDialog by remember { mutableStateOf(false) }
     var relatedDialog by remember { mutableStateOf(false) }
-    // Set while a related title is open, so Back returns to the line it was opened from.
     val series = remember { FocusRequester() }
+    // Set while a related title is open, so Back returns to the line it was opened from.
     var openedRelated by rememberSaveable { mutableStateOf(false) }
     val related = loaded.value?.value?.related.orEmpty()
     val status = model.ui.bookmarksById[release.id]?.status
@@ -281,6 +281,9 @@ private fun RelatedDialog(
     onDismiss: () -> Unit,
     onPick: (Release) -> Unit,
 ) {
+    // The first row takes focus once: the list composes it again after scrolling back up, and
+    // asking then would skip the rows in between.
+    var opened by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.width(720.dp),
@@ -303,7 +306,14 @@ private fun RelatedDialog(
                                 throw cancelled
                             } catch (_: Exception) {}
                         }
-                    RelatedRow(release, item.info, autofocus = index == 0) { onPick(release) }
+                    RelatedRow(
+                        release,
+                        item.info,
+                        autofocus = index == 0 && !opened,
+                        onFocused = { opened = true },
+                    ) {
+                        onPick(release)
+                    }
                 }
             }
         },
@@ -312,14 +322,23 @@ private fun RelatedDialog(
 }
 
 @Composable
-private fun RelatedRow(release: Release, info: String, autofocus: Boolean, onClick: () -> Unit) {
+private fun RelatedRow(
+    release: Release,
+    info: String,
+    autofocus: Boolean,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (autofocus) requester.requestFocus() }
     Row(
         Modifier.fillMaxWidth()
             .focusRequester(requester)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
